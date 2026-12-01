@@ -924,6 +924,43 @@ mod cli {
         )
     }
 
+    /// `--mode plain` must keep ANSI color codes out of the `--output` report,
+    /// even when the terminal supports color.
+    #[test]
+    fn test_plain_mode_output_file_has_no_ansi_codes() -> Result<()> {
+        let dir = tempdir()?;
+        fs::write(dir.path().join("README.md"), "[Broken link](missing.md)\n")?;
+        let outfile = dir.path().join("report.txt");
+
+        cargo_bin_cmd!()
+            .current_dir(dir.path())
+            // Act like an interactive terminal that supports color.
+            .env_remove("NO_COLOR")
+            .env("CLICOLOR_FORCE", "1")
+            .arg("--offline")
+            .arg("--mode")
+            .arg("plain")
+            .arg("--format")
+            .arg("compact")
+            .arg("--output")
+            .arg(&outfile)
+            .arg("README.md")
+            .assert()
+            .failure()
+            .code(2);
+
+        let output = fs::read_to_string(&outfile)?;
+        assert!(
+            output.contains("missing.md"),
+            "unexpected report: {output:?}"
+        );
+        assert!(
+            !output.contains('\u{1b}'),
+            "plain report contains ANSI escape codes: {output:?}"
+        );
+        Ok(())
+    }
+
     /// Test writing output of `--dump` command to file
     #[test]
     fn test_dump_to_file() -> Result<()> {
