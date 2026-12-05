@@ -2939,6 +2939,37 @@ The config file should contain every possible key for documentation purposes."
     }
 
     #[tokio::test]
+    async fn test_redirect_json_with_fragment() {
+        redirecting_mock_server!(async |redirect_url: Url, _| {
+            let mut fragment_url = redirect_url.clone();
+            fragment_url.set_fragment(Some("section"));
+
+            let (json, stderr) = run(&fragment_url);
+            assert!(stderr.contains("Hint: Followed 1 redirect. You might want to"));
+            assert_eq!(json["total"], 1);
+            assert_eq!(json["redirects"], 1);
+            assert_eq!(json["successful"], 1);
+        })
+        .await;
+
+        fn run(url: &Url) -> (Value, String) {
+            let output = cargo_bin_cmd!()
+                .arg("-")
+                .arg("--format")
+                .arg("json")
+                .write_stdin(url.as_str())
+                .assert()
+                .success()
+                .get_output()
+                .clone()
+                .unwrap();
+
+            let stderr = str::from_utf8(&output.stderr).unwrap().to_string();
+            (stdout_to_json(&output.stdout), stderr)
+        }
+    }
+
+    #[tokio::test]
     async fn test_retry() {
         for status in [
             StatusCode::TOO_MANY_REQUESTS,
