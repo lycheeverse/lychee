@@ -2480,6 +2480,27 @@ The config file should contain every possible key for documentation purposes."
     }
 
     #[test]
+    fn test_dump_inputs_preserves_output_on_invalid_exclude_path() -> Result<()> {
+        let output = NamedTempFile::new()?;
+        let previous_contents = "previous dump\n";
+        fs::write(output.path(), previous_contents)?;
+
+        cargo_bin_cmd!()
+            .arg("--dump-inputs")
+            .arg("--exclude-path")
+            .arg("[")
+            .arg("--output")
+            .arg(output.path())
+            .arg(fixtures_path!().join("dump_inputs/markdown.md"))
+            .assert()
+            .failure()
+            .stderr(contains("unclosed character class"));
+
+        assert_eq!(fs::read_to_string(output.path())?, previous_contents);
+        Ok(())
+    }
+
+    #[test]
     fn test_dump_inputs_url() {
         let result = cargo_bin_cmd!()
             .arg("--dump-inputs")
