@@ -703,21 +703,14 @@ mod tests {
     /// rejected by the HTTP/2 client.
     #[tokio::test]
     async fn test_http2_large_response_headers() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let addr = listener.local_addr().unwrap();
-
-        tokio::spawn(async move {
-            let (socket, _) = listener.accept().await.unwrap();
-            let mut conn = h2::server::handshake(socket).await.unwrap();
-            while let Some(Ok((_request, mut respond))) = conn.accept().await {
-                // 20 KiB is above hyper's default limit of 16 KiB
-                let response = http::Response::builder()
-                    .header("x-big", "a".repeat(20 * 1024))
-                    .body(())
-                    .unwrap();
-                respond.send_response(response, true).unwrap();
-            }
-        });
+        // 20 KiB is above hyper's default limit of 16 KiB
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).insert_header("x-big", "a".repeat(20 * 1024)),
+            )
+            .mount(&server)
+            .await;
 
         // Prior knowledge lets us speak HTTP/2 over plain TCP, without TLS
         let client = ClientBuilder::builder()
@@ -728,7 +721,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let response = client.get(format!("http://{addr}")).send().await;
+        let response = client.get(server.uri()).send().await;
         assert!(response.is_ok(), "{response:?}");
     }
 
