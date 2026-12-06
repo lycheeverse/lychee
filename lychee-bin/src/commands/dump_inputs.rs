@@ -50,6 +50,13 @@ pub(crate) async fn dump_inputs(
         }
     }
 
+    // Buffered output must be flushed explicitly to not lose errors on drop.
+    if let Err(e) = writer.flush()
+        && e.kind() != io::ErrorKind::BrokenPipe
+    {
+        return Err(e.into());
+    }
+
     Ok(ExitCode::Success)
 }
 
