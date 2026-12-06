@@ -58,6 +58,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// information.
 const TCP_KEEPALIVE: Duration = Duration::from_secs(60);
 
+/// Maximum size of HTTP/2 response headers in bytes.
+///
+/// hyper's default of 16 KiB rejects responses from sites that send
+/// more headers than that (e.g. around 18 KiB for youtube.com).
+const HTTP2_MAX_HEADER_LIST_SIZE: u32 = 256 * 1024;
+
 /// Controls which fragment types should be checked for supported links.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FragmentCheckerOptions {
@@ -457,6 +463,7 @@ impl ClientBuilder {
             .danger_accept_invalid_certs(self.allow_insecure)
             .connect_timeout(CONNECT_TIMEOUT)
             .tcp_keepalive(TCP_KEEPALIVE)
+            .http2_max_header_list_size(HTTP2_MAX_HEADER_LIST_SIZE)
             .redirect(redirect_policy(redirect_history, self.max_redirects));
 
         if let Some(cookie_jar) = self.cookie_jar.clone() {
@@ -681,6 +688,7 @@ mod tests {
         BasicAuthExtractor, ErrorKind, Redirect, Redirects, Request, Status, Uri,
         chain::{ChainResult, Handler, RequestChain},
         remap::{Remap, Remaps},
+        types::redirect_history::RedirectHistory,
     };
 
     #[tokio::test]
@@ -689,6 +697,32 @@ mod tests {
         let res = get_mock_client_response!(mock_server.uri()).await;
 
         assert!(res.status().is_error());
+    }
+
+    /// Responses with large header lists (e.g. from youtube.com) must not be
+    /// rejected by the HTTP/2 client.
+    #[tokio::test]
+    async fn test_http2_large_response_headers() {
+        // 20 KiB is above hyper's default limit of 16 KiB
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::any())
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).insert_header("x-big", "a".repeat(20 * 1024)),
+            )
+            .mount(&server)
+            .await;
+
+        // Prior knowledge lets us speak HTTP/2 over plain TCP, without TLS
+        let client = ClientBuilder::builder()
+            .build()
+            .build_client(RedirectHistory::new())
+            .unwrap()
+            .http2_prior_knowledge()
+            .build()
+            .unwrap();
+
+        let response = client.get(server.uri()).send().await;
+        assert!(response.is_ok(), "{response:?}");
     }
 
     #[tokio::test]
