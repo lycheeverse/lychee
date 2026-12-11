@@ -55,8 +55,10 @@ const HELP_MSG_CONFIG_FILE: &str = formatcp!(
 If given multiple times, the configs are merged and later
 occurrences take precedence over previous occurrences.
 
-[default: {}]",
-    loaders::lychee_toml::LYCHEE_CONFIG_FILE
+By default, use the first matching configuration in {}, {},
+Cargo.toml, pyproject.toml or package.json.",
+    loaders::lychee_toml::LYCHEE_CONFIG_FILE,
+    loaders::PROJECT_CONFIG_FILE
 );
 
 use clap::Arg;

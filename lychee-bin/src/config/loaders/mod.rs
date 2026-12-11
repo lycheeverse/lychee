@@ -6,7 +6,7 @@ pub(crate) mod pyproject_toml;
 use super::Config;
 use anyhow::{Context, Result, bail};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Result of attempting to load configuration from a file
 #[derive(Debug)]
@@ -31,6 +31,8 @@ pub(crate) trait ConfigLoader {
     fn load(&self, contents: &str) -> Result<ConfigMatch>;
 }
 
+pub(super) const PROJECT_CONFIG_FILE: &str = ".config/lychee.toml";
+
 const LOADERS: [&dyn ConfigLoader; 4] = [
     &lychee_toml::LycheeTomlLoader,
     &cargo_toml::CargoTomlLoader,
@@ -42,9 +44,12 @@ const LOADERS: [&dyn ConfigLoader; 4] = [
 /// and return the parsed configuration it contains.
 pub(crate) fn default_config_file() -> Result<Option<Config>> {
     for loader in LOADERS {
-        let path = PathBuf::from(loader.filename());
+        let mut path = Path::new(loader.filename());
+        if loader.filename() == lychee_toml::LYCHEE_CONFIG_FILE && !path.is_file() {
+            path = Path::new(PROJECT_CONFIG_FILE);
+        }
         if path.is_file() {
-            let contents = fs::read_to_string(&path).unwrap_or_default();
+            let contents = fs::read_to_string(path).unwrap_or_default();
             match loader.load(&contents) {
                 Ok(ConfigMatch::Found(config)) => return Ok(Some(*config)),
                 Ok(ConfigMatch::NotFound) => (),
