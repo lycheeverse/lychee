@@ -132,46 +132,18 @@ impl StatusRange {
         self.0.contains(&value)
     }
 
-    pub(crate) const fn update_start(&mut self, new_start: u16) -> Result<(), StatusRangeError> {
-        // Can't use `?` in const function as of 1.91.0
-        match Self::new(new_start, *self.end()) {
-            Ok(r) => {
-                self.0 = r.0;
-                Ok(())
-            }
-            Err(e) => Err(e),
-        }
-    }
-
-    pub(crate) const fn update_end(&mut self, new_end: u16) -> Result<(), StatusRangeError> {
-        // Can't use `?` in const function as of 1.91.0
-        match Self::new(*self.start(), new_end) {
-            Ok(r) => {
-                self.0 = r.0;
-                Ok(())
-            }
-            Err(e) => Err(e),
-        }
-    }
-
+    /// Extends this [`StatusRange`] to also cover `other` if the two overlap.
+    /// Returns whether they did.
     pub(crate) fn merge(&mut self, other: &Self) -> bool {
-        // Merge when the end value of self overlaps with other's start
-        if self.end() >= other.start() && other.end() >= self.end() {
-            // We can ignore the result here, as it is guaranteed that
-            // start < new_end
-            let _ = self.update_end(*other.end());
-            return true;
+        let overlap = self.start() <= other.end() && other.start() <= self.end();
+
+        if overlap {
+            let start = *self.start().min(other.start());
+            let end = *self.end().max(other.end());
+            self.0 = start..=end;
         }
 
-        // Merge when the start value of self overlaps with other's end
-        if self.start() <= other.end() && other.start() <= self.start() {
-            // We can ignore the result here, as it is guaranteed that
-            // start < new_end
-            let _ = self.update_start(*other.start());
-            return true;
-        }
-
-        false
+        overlap
     }
 }
 
@@ -241,6 +213,9 @@ mod test {
     #[case("100..=200", "190..=300", "100..=300")]
     #[case("100..200", "200..300", "100..200")]
     #[case("100..200", "190..300", "100..300")]
+    #[case("404", "200..=499", "200..=499")]
+    #[case("299", "200..=299", "200..=299")]
+    #[case("200..=499", "404", "200..=499")]
     fn test_merge(#[case] range: &str, #[case] other: &str, #[case] result: &str) {
         let mut range = StatusRange::from_str(range).unwrap();
         let other = StatusRange::from_str(other).unwrap();
