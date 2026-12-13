@@ -4,7 +4,6 @@ authors = ["Matthias Endler <matthias@endler.dev>", "Thomas Zahner <thomas.zahne
 description = "A fast, async link checker"
 documentation = "https://docs.rs/lychee_lib"
 edition = "2024"
-homepage = "https://github.com/lycheeverse/lychee"
 keywords = ["link", "checker", "cli", "link-checker", "validator"]
 license = "Apache-2.0 OR MIT"
 repository = "https://github.com/lycheeverse/lychee"

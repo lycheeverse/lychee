@@ -3,7 +3,6 @@ name = "lychee"
 authors = ["Matthias Endler <matthias@endler.dev>", "Thomas Zahner <thomas.zahner@protonmail.ch>"]
 description = "A fast, async link checker"
 documentation = "https://docs.rs/lychee"
-homepage = "https://github.com/lycheeverse/lychee"
 edition = "2024"
 keywords = ["link", "checker", "cli", "link-checker", "validator"]
 license = "Apache-2.0 OR MIT"

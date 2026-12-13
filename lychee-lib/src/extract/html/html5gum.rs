@@ -346,6 +346,7 @@ impl<S: SpanProvider> Callback<(), usize> for &mut LinkExtractor<S> {
             }
             CallbackEvent::Comment { .. }
             | CallbackEvent::Doctype { .. }
+            | CallbackEvent::ProcessingInstruction { .. }
             | CallbackEvent::Error(_) => {}
         }
         None
