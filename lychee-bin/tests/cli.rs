@@ -4627,6 +4627,37 @@ exclude_path = ["exclude_lychee.txt"]
         Ok(())
     }
 
+    #[test]
+    fn test_project_config_directory() -> Result<()> {
+        let dir = tempdir()?;
+        fs::create_dir(dir.path().join(".config"))?;
+        let config = dir.path().join(".config/lychee.toml");
+        fs::write(&config, "format = 'json'")?;
+        fs::write(dir.path().join("Cargo.toml"), "[invalid")?;
+        fs::write(dir.path().join("input.md"), "[self](input.md)")?;
+
+        let mut cmd = cargo_bin_cmd!();
+        cmd.current_dir(dir.path()).args(["--offline", "input.md"]);
+        let output = cmd.assert().success();
+        assert_eq!(stdout_to_json(&output.get_output().stdout)["total"], 1);
+
+        fs::write(&config, "[invalid")?;
+        cmd.assert()
+            .failure()
+            .stderr(contains("Cannot load configuration file"))
+            .stderr(contains(".config/lychee.toml"));
+        fs::write(dir.path().join("lychee.toml"), "")?;
+        cmd.assert().success().stdout(contains("1 Total"));
+
+        fs::write(&config, "format = 'json'")?;
+        let output = cmd
+            .args(["--config", ".config/lychee.toml"])
+            .assert()
+            .success();
+        assert_eq!(stdout_to_json(&output.get_output().stdout)["total"], 1);
+        Ok(())
+    }
+
     #[tokio::test]
     async fn test_explicit_pyproject_config() -> Result<()> {
         let dir = tempfile::tempdir()?;

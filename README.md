@@ -431,7 +431,8 @@ Options:
           If given multiple times, the configs are merged and later
           occurrences take precedence over previous occurrences.
 
-          [default: lychee.toml]
+          By default, use the first matching configuration in lychee.toml, .config/lychee.toml,
+          Cargo.toml, pyproject.toml or package.json.
 
       --cache[=<false|true>]
           Use request cache stored on disk at `.lycheecache`
