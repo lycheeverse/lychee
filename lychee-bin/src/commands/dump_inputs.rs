@@ -20,14 +20,14 @@ pub(crate) async fn dump_inputs(
     skip_hidden: bool,
     skip_ignored: bool,
 ) -> Result<ExitCode> {
+    // Validate the path filter before truncating the output file.
+    let excluded_path_filter = lychee_lib::filter::PathExcludes::new(excluded_paths)?;
+
     if let Some(out_file) = output {
         fs::File::create(out_file)?;
     }
 
     let mut writer = super::create_writer(output.cloned())?;
-
-    // Create the path filter once outside the loop for better performance
-    let excluded_path_filter = lychee_lib::filter::PathExcludes::new(excluded_paths)?;
 
     // Collect all sources with deduplication
     let mut seen_sources = HashSet::new();
