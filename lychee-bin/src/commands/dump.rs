@@ -67,6 +67,14 @@ where
         }
     }
 
+    // Buffered output must be flushed explicitly to not lose errors on drop.
+    if let Err(e) = writer.flush()
+        && e.kind() != io::ErrorKind::BrokenPipe
+    {
+        error!("{e}");
+        return Ok(ExitCode::UnexpectedFailure);
+    }
+
     Ok(ExitCode::Success)
 }
 

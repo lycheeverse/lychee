@@ -8,7 +8,7 @@ pub(crate) use dump::dump;
 pub(crate) use dump_inputs::dump_inputs;
 
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, BufWriter, IsTerminal, Write};
 use std::path::PathBuf;
 
 use crate::cache::Cache;
@@ -32,7 +32,12 @@ pub(crate) struct CommandParams<S: futures::Stream<Item = Result<Request, Reques
 /// Returns an error if the output file cannot be opened.
 fn create_writer(output: Option<PathBuf>) -> lychee_lib::Result<Box<dyn Write>> {
     Ok(match output {
-        Some(path) => Box::new(fs::OpenOptions::new().append(true).open(path)?),
-        None => Box::new(io::stdout().lock()),
+        Some(path) => Box::new(BufWriter::new(
+            fs::OpenOptions::new().append(true).open(path)?,
+        )),
+        // Stdout is line-buffered, which costs one syscall per dumped link.
+        // Keep that for interactive use, but buffer when piped or redirected.
+        None if io::stdout().is_terminal() => Box::new(io::stdout().lock()),
+        None => Box::new(BufWriter::new(io::stdout().lock())),
     })
 }

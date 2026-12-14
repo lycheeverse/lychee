@@ -950,6 +950,71 @@ mod cli {
         Ok(())
     }
 
+    /// Test that `--dump` output larger than the write buffer is complete and
+    /// in order, both on stdout and in an output file
+    #[test]
+    fn test_dump_large_output() -> Result<()> {
+        let input: String = (0..5000)
+            .map(|i| format!("https://example.com/{i}\n"))
+            .collect();
+        let expected: Vec<String> = (0..5000)
+            .map(|i| format!("https://example.com/{i}"))
+            .collect();
+
+        let stdout = cargo_bin_cmd!()
+            .arg("--dump")
+            .arg("-")
+            .write_stdin(input.clone())
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        assert_eq!(
+            String::from_utf8(stdout)?.lines().collect::<Vec<_>>(),
+            expected
+        );
+
+        let outfile = format!("{}", Uuid::new_v4());
+        cargo_bin_cmd!()
+            .arg("--dump")
+            .arg("--output")
+            .arg(&outfile)
+            .arg("-")
+            .write_stdin(input)
+            .assert()
+            .success();
+        let output = fs::read_to_string(&outfile)?;
+        fs::remove_file(outfile)?;
+        assert_eq!(output.lines().collect::<Vec<_>>(), expected);
+        Ok(())
+    }
+
+    /// Test that `--dump-inputs` output larger than the write buffer is complete
+    #[test]
+    fn test_dump_inputs_large_output() -> Result<()> {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        fs::create_dir(&dir)?;
+        for i in 0..400 {
+            fs::write(dir.join(format!("{i:03}-{}.md", "x".repeat(40))), "")?;
+        }
+
+        let stdout = cargo_bin_cmd!()
+            .arg("--dump-inputs")
+            .arg(&dir)
+            .assert()
+            .success()
+            .get_output()
+            .stdout
+            .clone();
+        fs::remove_dir_all(&dir)?;
+
+        let stdout = String::from_utf8(stdout)?;
+        assert_eq!(stdout.lines().count(), 400);
+        assert!(stdout.len() > 8192);
+        Ok(())
+    }
+
     /// Test that `--dump` honors `--format json` and keeps plain text by default
     #[test]
     fn test_dump_format_json() -> Result<()> {
