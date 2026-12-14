@@ -244,7 +244,7 @@ impl FileChecker {
     ///
     /// Returns a `Status` indicating the result of the check.
     async fn check_file(&self, path: &Path, uri: &Uri) -> Status {
-        if self.fragment_checker_options.check_anchor_fragments {
+        if self.fragment_checker_options.any_enabled() {
             self.check_fragment(path, uri).await
         } else {
             Status::Ok(StatusCode::OK)
@@ -270,11 +270,13 @@ impl FileChecker {
             return Status::Ok(StatusCode::OK);
         }
 
-        // directories are treated as if they were a file with no fragments.
-        // reaching here means we have a non-trivial fragment on a directory,
-        // so return error.
+        // Directory targets have no anchors or HTML text to check.
         if path.is_dir() {
-            return ErrorKind::InvalidFragment(uri.clone()).into();
+            return if self.fragment_checker_options.check_anchor_fragments {
+                ErrorKind::InvalidFragment(uri.clone()).into()
+            } else {
+                Status::Ok(StatusCode::OK)
+            };
         }
 
         match FragmentInput::from_path(path).await {
