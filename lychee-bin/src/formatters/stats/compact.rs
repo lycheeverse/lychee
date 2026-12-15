@@ -170,7 +170,13 @@ impl StatsFormatter for Compact {
         }
         .format(&self.mode)?;
 
-        Ok(format!("{response_stats}\n{host_stats}"))
+        let output = format!("{response_stats}\n{host_stats}");
+        // The styles above follow the terminal's color support, but plain
+        // mode must never contain color codes, e.g. when written to `--output`.
+        if self.mode == config::OutputMode::Plain {
+            return Ok(console::strip_ansi_codes(&output).into_owned());
+        }
+        Ok(output)
     }
 }
 
