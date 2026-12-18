@@ -17,7 +17,6 @@ rust-version = "1.89.0"
 lychee-lib = { path = "../lychee-lib", version = "0.24.2", default-features = false }
 
 anyhow = "1.0.102"
-assert-json-diff = "2.0.2"
 clap = { version = "4.6.1", features = ["env", "derive", "cargo", "string"] }
 clap_complete = "4.6.5"
 clap_mangen = "0.3.0"
@@ -59,6 +58,7 @@ url = "2.5.8"
 
 [dev-dependencies]
 assert_cmd = "2.2.2"
+assert-json-diff = "2.0.2"
 cookie_store = "0.22.1"
 jsonschema = { version = "0.64.1", default-features = false }
 predicates = "3.1.4"
