@@ -16,7 +16,7 @@ async-stream = "0.3.6"
 async-trait = "0.1.88"
 cookie_store = "0.22.1"
 dashmap = { version = "6.2.1" }
-email_address = "0.2.9"
+email_address = "0.3.0"
 futures = "0.3.32"
 glob = "0.3.3"
 governor = "0.10.4"
@@ -65,9 +65,9 @@ thiserror = "2.0.18"
 tokio = { version = "1.52.2", features = ["full"] }
 tokio-stream = "0.1.18"
 toml = "1.1.2"
-typed-builder = "0.23.2"
+typed-builder = "0.24.0"
 url = { version = "2.5.8", features = ["serde"] }
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 
 [dependencies.par-stream]
 version = "0.10.2"
