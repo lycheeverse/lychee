@@ -148,11 +148,34 @@ impl<S: SpanProvider> LinkExtractor<S> {
     ///   attribute, the current attribute value is ignored.
     /// - If the current attribute value is not a URL, it is treated as plain text and
     ///   added to the links vector.
-    /// - If the current attribute name is `id`, the current attribute value is added
-    ///   to the fragments set.
+    /// - Fragment targets are recorded even if the element's links are ignored.
     ///
     /// The current attribute name and value are cleared after processing.
     fn flush_links(&mut self) {
+        // Collect fragment targets before any link filtering: an element whose
+        // links are ignored can still be the target of a fragment.
+        if let Some(id) = self.current_attributes.get("id") {
+            self.fragments.insert(id.to_string());
+        }
+
+        // Also check anchor names for backward compatibility with older HTML
+        // standards. Keep map names because we check usemap as a fragment.
+        // Other elements use name for unrelated purposes (for example, meta and input).
+        // Anchor names are still used by some widely deployed tools, for example:
+        //
+        // - JavaDoc - Oracle's tool generates <a name="anchor"> for method signatures and classes
+        //   (see https://docs.oracle.com/javase/8/docs/technotes/tools/windows/javadoc.html)
+        // - Doxygen - C++ documentation generator supports <A NAME="..."> in HTML commands
+        //   (see https://www.doxygen.nl/manual/htmlcmds.html)
+        //
+        // See https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a#name
+        // See https://stackoverflow.com/a/484781
+        if matches!(self.current_element.as_str(), "a" | "map")
+            && let Some(name) = self.current_attributes.get("name")
+        {
+            self.fragments.insert(name.to_string());
+        }
+
         if self.filter_verbatim_here() {
             self.current_attributes.clear();
             return;
@@ -219,25 +242,6 @@ impl<S: SpanProvider> LinkExtractor<S> {
             .collect::<Vec<_>>();
 
         self.links.extend(new_urls);
-
-        if let Some(id) = self.current_attributes.get("id") {
-            self.fragments.insert(id.to_string());
-        }
-
-        // Also check for 'name' attributes for backward compatibility with older HTML
-        // standards. In HTML 4.01, both id and name could be used. This is not valid HTML 5,
-        // but it's still used by some widely deployed tools, for example:
-        //
-        // - JavaDoc - Oracle's tool generates <a name="anchor"> for method signatures and classes
-        //   (see https://docs.oracle.com/javase/8/docs/technotes/tools/windows/javadoc.html)
-        // - Doxygen - C++ documentation generator supports <A NAME="..."> in HTML commands
-        //   (see https://www.doxygen.nl/manual/htmlcmds.html)
-        //
-        // See https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a#name
-        // See https://stackoverflow.com/a/484781
-        if let Some(name) = self.current_attributes.get("name") {
-            self.fragments.insert(name.to_string());
-        }
         self.current_attributes.clear();
     }
 }
@@ -422,6 +426,28 @@ mod tests {
         ]);
         let actual = extract_html_fragments(HTML_INPUT);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_only_anchor_and_map_names_are_fragments() {
+        let input = r#"
+            <meta id="meta-id" name="viewport" content="width=device-width">
+            <form id="form-id" name="search-form">
+                <input id="input-id" name="query">
+            </form>
+            <a id="anchor-id" name="legacy-anchor"></a>
+            <map name="image-map"></map>
+        "#;
+
+        let expected = HashSet::from([
+            "meta-id".to_string(),
+            "form-id".to_string(),
+            "input-id".to_string(),
+            "anchor-id".to_string(),
+            "legacy-anchor".to_string(),
+            "image-map".to_string(),
+        ]);
+        assert_eq!(extract_html_fragments(input), expected);
     }
 
     #[test]
@@ -779,6 +805,34 @@ mod tests {
         ]);
         let actual = extract_html_fragments(input);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_fragments_on_elements_with_ignored_links() {
+        let input = r#"
+        <a rel="nofollow" id="cancel-comment-reply-link" href="comments/#respond">Cancel</a>
+        <a rel="nofollow" name="legacy-anchor" href="https://example.com/nofollow">named</a>
+        <a prefix="og: https://ogp.me/ns#" id="prefixed" href="https://example.com/prefix"></a>
+        <link rel="stylesheet" id="disabled-style" href="https://example.com/style.css" disabled>
+        <a href="https://example.org">control</a>
+        "#;
+
+        let expected = HashSet::from(
+            [
+                "cancel-comment-reply-link",
+                "legacy-anchor",
+                "prefixed",
+                "disabled-style",
+            ]
+            .map(String::from),
+        );
+        assert_eq!(extract_html_fragments(input), expected);
+
+        let uris = extract_html(input, false);
+        assert_eq!(
+            uris.iter().map(|uri| uri.text.as_str()).collect::<Vec<_>>(),
+            vec!["https://example.org"]
+        );
     }
 
     #[test]
