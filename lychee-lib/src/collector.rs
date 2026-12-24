@@ -284,8 +284,13 @@ impl Collector {
                 async move {
                     let content = content?;
                     let uris: Vec<RawUri> = extractor.extract(&content);
-                    let requests =
-                        request::create(uris, &content.source, root_dir.as_deref(), &global_base);
+                    let requests = request::create(
+                        uris,
+                        &content.source,
+                        content.file_type,
+                        root_dir.as_deref(),
+                        &global_base,
+                    );
                     Result::Ok(stream::iter(requests))
                 }
             })
@@ -440,6 +445,100 @@ mod tests {
 
         assert_eq!(links, expected_links);
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_collect_xml_decodes_url_entities() -> LycheeResult<()> {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let file_path = temp_dir.path().join("feed.xml");
+        std::fs::write(
+            &file_path,
+            r#"<feed>
+                <loc>https://example.com/sitemap?a=1&amp;b=2</loc>
+                <link>https://example.com/rss?a=1&amp;b=2</link>
+                <link href="https://example.com/atom?a=1&amp;b=2"/>
+                <link href="https://example.com/numeric?a=1&#38;b=2"/>
+                <link href="relative?a=1&amp;b=2"/>
+                <link href="https://example.com/once?a=1&amp;amp;b=2"/>
+            </feed>"#,
+        )
+        .unwrap();
+        let inputs = HashSet::from([Input::from_input_source(InputSource::FsPath(file_path))]);
+        let base = BaseInfo::try_from("https://example.com/base/")?;
+        let links = collect(inputs, None, base).await?;
+
+        assert_eq!(
+            links,
+            HashSet::from([
+                website!("https://example.com/sitemap?a=1&b=2"),
+                website!("https://example.com/rss?a=1&b=2"),
+                website!("https://example.com/atom?a=1&b=2"),
+                website!("https://example.com/numeric?a=1&b=2"),
+                website!("https://example.com/base/relative?a=1&b=2"),
+                website!("https://example.com/once?a=1&amp;b=2"),
+            ])
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_collect_xml_preserves_unrecognized_entities() -> LycheeResult<()> {
+        let input = Input {
+            source: InputSource::String(Cow::Borrowed(
+                r#"<feed>
+                    <link href="https://example.com/unknown?a=1&unknown;b=2"/>
+                    <link href="https://example.com/bare?a=1&b=2"/>
+                </feed>"#,
+            )),
+            file_type_hint: Some(FileType::Xml),
+        };
+
+        let links = collect(HashSet::from([input]), None, BaseInfo::none()).await?;
+        assert_eq!(
+            links,
+            HashSet::from([
+                website!("https://example.com/unknown?a=1&unknown;b=2"),
+                website!("https://example.com/bare?a=1&b=2"),
+            ])
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_collect_plaintext_preserves_url_entities() -> LycheeResult<()> {
+        let input = Input {
+            source: InputSource::String(Cow::Borrowed("https://example.com/?a=1&amp;b=2")),
+            file_type_hint: Some(FileType::Plaintext),
+        };
+
+        let links = collect(HashSet::from([input]), None, BaseInfo::none()).await?;
+        assert_eq!(
+            links,
+            HashSet::from([website!("https://example.com/?a=1&amp;b=2")])
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_collect_xml_errors_preserve_raw_url() -> LycheeResult<()> {
+        const RAW_URL: &str = "https://example.com:invalid/?a=1&amp;b=2";
+        let xml = format!(r#"<link href="{RAW_URL}"/>"#);
+        let input = Input {
+            source: InputSource::String(Cow::Owned(xml)),
+            file_type_hint: Some(FileType::Xml),
+        };
+        let errors: Vec<_> = Collector::new(None, BaseInfo::none())?
+            .collect_links(HashSet::from([input]))
+            .map(Result::unwrap_err)
+            .collect()
+            .await;
+
+        let [RequestError::CreateRequestItem(raw_uri, _, _)] = errors.as_slice() else {
+            panic!("Expected a request error, got {errors:?}");
+        };
+        assert_eq!(raw_uri.text, RAW_URL);
+        assert!(errors[0].to_string().contains(RAW_URL));
         Ok(())
     }
 
