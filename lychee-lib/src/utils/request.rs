@@ -5,7 +5,8 @@ use url::PathSegmentsMut;
 use crate::{
     BaseInfo, BasicAuthCredentials, LycheeResult, Request, RequestError, Uri,
     basic_auth::BasicAuthExtractor,
-    types::{ResolvedInputSource, uri::raw::RawUri},
+    extract::xml::unescape_url,
+    types::{FileType, ResolvedInputSource, uri::raw::RawUri},
 };
 
 /// Extract basic auth credentials for a given URL.
@@ -20,10 +21,11 @@ pub(crate) fn extract_credentials(
 fn create_request(
     raw_uri: &RawUri,
     source: &ResolvedInputSource,
+    file_type: FileType,
     root_dir: Option<&Path>,
     base: &BaseInfo,
 ) -> LycheeResult<Request> {
-    let uri = try_parse_into_uri(raw_uri, root_dir, base)?;
+    let uri = try_parse_into_uri(raw_uri, file_type, root_dir, base)?;
     let source = source.clone();
     let element = raw_uri.element.clone();
     let attribute = raw_uri.attribute.clone();
@@ -51,13 +53,19 @@ fn create_request(
 /// - If the source is not a file path (i.e. the URI type is not supported).
 fn try_parse_into_uri(
     raw_uri: &RawUri,
+    file_type: FileType,
     root_dir: Option<&Path>,
     base: &BaseInfo,
 ) -> LycheeResult<Uri> {
     // TODO: this conversion should be hoisted up the call stack
     let root_dir = root_dir.and_then(|x| Url::from_directory_path(x).ok());
 
-    let mut url = base.parse_url_text_with_root_dir(&raw_uri.text, root_dir.as_ref())?;
+    let text = if file_type == FileType::Xml {
+        unescape_url(&raw_uri.text)
+    } else {
+        raw_uri.text.as_str().into()
+    };
+    let mut url = base.parse_url_text_with_root_dir(&text, root_dir.as_ref())?;
 
     // BACKWARDS COMPAT: delete trailing slash for file urls
     // Without this, then a local link like `README.md/` will fail.
@@ -80,6 +88,7 @@ fn try_parse_into_uri(
 pub(crate) fn create(
     uris: Vec<RawUri>,
     source: &ResolvedInputSource,
+    file_type: FileType,
     root_dir: Option<&Path>,
     fallback_base: &BaseInfo,
 ) -> Vec<Result<Request, RequestError>> {
@@ -103,7 +112,7 @@ pub(crate) fn create(
 
     uris.into_iter()
         .map(|raw_uri| {
-            create_request(&raw_uri, source, root_dir, base).map_err(|e| {
+            create_request(&raw_uri, source, file_type, root_dir, base).map_err(|e| {
                 RequestError::CreateRequestItem(raw_uri.clone().into(), source.clone(), e.into())
             })
         })
@@ -138,7 +147,7 @@ mod tests {
         root_dir: Option<&Path>,
         base: &BaseInfo,
     ) -> Vec<Request> {
-        create(uris, source, root_dir, base)
+        create(uris, source, FileType::Plaintext, root_dir, base)
             .into_iter()
             .filter_map(Result::ok)
             .collect()
@@ -418,7 +427,14 @@ mod tests {
         let base = BaseInfo::from_path(&PathBuf::from("/tmp/lychee")).unwrap();
         let input_source = ResolvedInputSource::FsPath(PathBuf::from("page.html"));
 
-        let actual = create_request(&raw_uri("file.html"), &input_source, None, &base).unwrap();
+        let actual = create_request(
+            &raw_uri("file.html"),
+            &input_source,
+            FileType::Plaintext,
+            None,
+            &base,
+        )
+        .unwrap();
 
         assert_eq!(
             actual,
@@ -439,6 +455,7 @@ mod tests {
             create_request(
                 &raw_uri("file.html"),
                 &ResolvedInputSource::Stdin,
+                FileType::Plaintext,
                 None,
                 &BaseInfo::none(),
             )
@@ -450,6 +467,7 @@ mod tests {
             create_request(
                 &raw_uri("/file.html"),
                 &ResolvedInputSource::FsPath(PathBuf::from("page.html")),
+                FileType::Plaintext,
                 None,
                 &BaseInfo::none(),
             )
@@ -466,6 +484,7 @@ mod tests {
         let actual = create_request(
             &raw_uri("/usr/local/share/doc/example.html"),
             &input_source,
+            FileType::Plaintext,
             None,
             &base,
         )
@@ -489,7 +508,7 @@ mod tests {
         let base = BaseInfo::from_path(&PathBuf::from("/tmp/lychee")).unwrap();
 
         let raw_uri = raw_uri("relative.html");
-        let uri = try_parse_into_uri(&raw_uri, None, &base).unwrap();
+        let uri = try_parse_into_uri(&raw_uri, FileType::Plaintext, None, &base).unwrap();
 
         assert_eq!(uri.url.as_str(), "file:///tmp/lychee/relative.html");
     }
@@ -499,7 +518,7 @@ mod tests {
         let base = BaseInfo::from_path(&PathBuf::from("/tmp/lychee")).unwrap();
 
         let raw_uri = raw_uri("absolute.html");
-        let uri = try_parse_into_uri(&raw_uri, None, &base).unwrap();
+        let uri = try_parse_into_uri(&raw_uri, FileType::Plaintext, None, &base).unwrap();
 
         assert_eq!(uri.url.as_str(), "file:///tmp/lychee/absolute.html");
     }
