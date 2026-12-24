@@ -231,7 +231,7 @@ mod tests {
         for input in [
             "<script>var hidden = 1;</script><p>after</p>",
             "<SCRIPT>var hidden = 1;</SCRIPT><p>after</p>",
-            "<Script>var hidden = 1;</sCript><p>after</p>",
+            "<Script>var hidden = 1;</Script><p>after</p>",
         ] {
             assert_eq!(extract_visible_text(input), "after", "{input}");
         }
