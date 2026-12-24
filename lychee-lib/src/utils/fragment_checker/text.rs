@@ -2,7 +2,7 @@ use std::iter;
 
 use super::parsed_fragment::TextDirective;
 use crate::types::FileType;
-use html5gum::{Token, Tokenizer};
+use html5gum::{State, Token, Tokenizer};
 use log::warn;
 use regex::Regex;
 
@@ -119,10 +119,16 @@ fn extract_visible_text(input: &str) -> String {
     let mut text = String::new();
     let mut hidden_stack: Vec<String> = Vec::new();
 
-    for Ok(token) in Tokenizer::new(input) {
+    let mut tokenizer = Tokenizer::new(input);
+
+    while let Some(Ok(token)) = tokenizer.next() {
         match token {
             Token::StartTag(tag) => {
                 let tag_name = String::from_utf8_lossy(&tag.name).into_owned();
+                // Script content is not markup: `<` in it must not open a tag.
+                if tag_name == "script" {
+                    tokenizer.set_state(State::ScriptData);
+                }
                 if is_hidden_tag(&tag_name) {
                     hidden_stack.push(tag_name);
                 }
@@ -206,6 +212,35 @@ mod tests {
             extract_visible_text("a<span>b</span>").contains("ab"),
             "span is an inline tag, so should /not/ create whitespace"
         );
+    }
+
+    #[test]
+    fn extract_visible_text_after_script_with_less_than() {
+        let text = extract_visible_text("<script>if(o<n.length){}</script><p>after</p>");
+        assert!(text.contains("after"), "{text}");
+    }
+
+    #[test]
+    fn extract_visible_text_after_script_with_tag_in_string() {
+        let text = extract_visible_text(r#"<script>var s="<style>";</script><p>after</p>"#);
+        assert!(text.contains("after"), "{text}");
+    }
+
+    #[test]
+    fn extract_visible_text_omits_script_content() {
+        for input in [
+            "<script>var hidden = 1;</script><p>after</p>",
+            "<SCRIPT>var hidden = 1;</SCRIPT><p>after</p>",
+            "<Script>var hidden = 1;</sCript><p>after</p>",
+        ] {
+            assert_eq!(extract_visible_text(input), "after", "{input}");
+        }
+    }
+
+    #[test]
+    fn extract_visible_text_keeps_noscript_text() {
+        let text = extract_visible_text("<noscript>Hello <b>world</b></noscript>");
+        assert_eq!(text, "Hello world");
     }
 
     #[test]
