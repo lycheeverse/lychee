@@ -80,6 +80,9 @@ impl TextDirective {
 /// Technically, the spec also calls for computing the CSS `display` property, but we do not
 /// do that here.
 ///
+/// Only elements with an end tag belong in this list: a void element (such as
+/// `img`) would never be popped again and would hide all of the following text.
+///
 /// [search invisible]: https://wicg.github.io/scroll-to-text-fragment/#search-invisible
 fn is_hidden_tag(name: &str) -> bool {
     matches!(
@@ -89,7 +92,6 @@ fn is_hidden_tag(name: &str) -> bool {
             | "style"
             | "template"
             | "iframe"
-            | "img"
             | "meter"
             | "object"
             | "progress" // https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress
@@ -198,6 +200,47 @@ mod tests {
         assert!(!extract_visible_text("<STYLE> inside </style>").contains("inside"));
         assert!(extract_visible_text("<STYLE> inside </style> after").contains("after"));
         assert!(extract_visible_text("<style> inside </STYLE> after").contains("after"));
+    }
+
+    #[test]
+    fn extract_visible_text_after_image() {
+        let text = extract_visible_text(r#"before <img src="x.png" alt="ALT"> after"#);
+        assert!(text.contains("after"), "{text}");
+    }
+
+    #[test]
+    fn extract_visible_text_after_self_closing_image() {
+        let text = extract_visible_text(r#"before <img src="x.png" alt="ALT" /> after"#);
+        assert!(text.contains("after"), "{text}");
+    }
+
+    #[test]
+    fn check_text_fragments_after_image() {
+        let url = Url::parse("http://localhost:8080/#:~:text=after").unwrap();
+        let parsed = ParsedFragment::parse(&url);
+        assert!(check_text_fragments(
+            &parsed.text_directives,
+            r#"<p>before <img src="x.png" alt="ALT"> after</p>"#,
+            FileType::Html
+        ));
+    }
+
+    #[test]
+    fn extract_visible_text_omits_image_and_video_content() {
+        let text = extract_visible_text(r#"before <img src="x.png" alt="ALT"> after"#);
+        assert!(!text.contains("ALT"), "{text}");
+
+        let text = extract_visible_text("<video>inside</video> after");
+        assert!(!text.contains("inside"), "{text}");
+        assert!(text.contains("after"), "{text}");
+
+        let url = Url::parse("http://localhost:8080/#:~:text=absent").unwrap();
+        let parsed = ParsedFragment::parse(&url);
+        assert!(!check_text_fragments(
+            &parsed.text_directives,
+            r#"<p>before <img src="x.png" alt="ALT"> after</p>"#,
+            FileType::Html
+        ));
     }
 
     #[test]
