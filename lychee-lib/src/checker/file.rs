@@ -7,6 +7,7 @@ use crate::checker::fallback_candidates;
 use crate::checker::wikilink::resolver::WikilinkResolver;
 use crate::{
     BaseInfo, ErrorKind, FragmentCheckerOptions, Result, Status, Uri,
+    types::FileType,
     utils::fragment_checker::{FragmentChecker, FragmentInput},
 };
 
@@ -270,16 +271,18 @@ impl FileChecker {
             return Status::Ok(StatusCode::OK);
         }
 
-        // Directory targets have no anchors or HTML text to check.
-        if path.is_dir() {
-            return if self.fragment_checker_options.check_anchor_fragments {
-                ErrorKind::InvalidFragment(uri.clone()).into()
-            } else {
-                Status::Ok(StatusCode::OK)
-            };
-        }
+        // Treat an unresolved directory as empty HTML so the same fragment
+        // parsing and mode selection apply to directories and files.
+        let input = if path.is_dir() {
+            Ok(FragmentInput {
+                content: Cow::Borrowed(""),
+                file_type: FileType::Html,
+            })
+        } else {
+            FragmentInput::from_path(path).await
+        };
 
-        match FragmentInput::from_path(path).await {
+        match input {
             Ok(input) => match self
                 .fragment_checker
                 .check(input, &uri.url, self.fragment_checker_options)
@@ -390,6 +393,46 @@ mod tests {
                 stringify!($expected)
             );
         };
+    }
+
+    #[tokio::test]
+    async fn test_directory_fragment_modes() {
+        for (check_anchor_fragments, check_text_fragments) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let checker = FileChecker::new(
+                &BaseInfo::none(),
+                vec![],
+                None,
+                FragmentCheckerOptions {
+                    check_anchor_fragments,
+                    check_text_fragments,
+                },
+                false,
+            )
+            .unwrap();
+
+            for (fragment, expected_ok) in [
+                ("", true),
+                ("#", true),
+                ("#top", true),
+                ("#missing", !check_anchor_fragments),
+                ("#:~:text=needle", !check_text_fragments),
+                (
+                    "#missing:~:text=needle",
+                    !check_anchor_fragments && !check_text_fragments,
+                ),
+            ] {
+                let uri = Uri::from(fixture_uri!("filechecker/empty_dir"));
+                let uri = Uri::from(uri.url.join(fragment).unwrap());
+                let result = checker.check(&uri).await;
+                assert_eq!(
+                    matches!(result, Status::Ok(_)),
+                    expected_ok,
+                    "{uri}: anchors={check_anchor_fragments}, text={check_text_fragments}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
