@@ -285,7 +285,7 @@ fn analyze_hyper_error(hyper_error: &hyper::Error) -> String {
     let hyper_msg = hyper_error.to_string();
 
     if hyper_msg.contains("http2 error") {
-        return analyze_http2_hyper_error(hyper_error);
+        return show_http2_hyper_error(hyper_error);
     }
 
     // Rule-based analysis of hyper error descriptions
@@ -315,19 +315,13 @@ fn analyze_hyper_error(hyper_error: &hyper::Error) -> String {
 }
 
 /// hyper wraps `h2::Error`
-/// To avoid depending on `h2`, we just inspect its text.
-fn analyze_http2_hyper_error(error: &hyper::Error) -> String {
+/// To avoid depending on `h2`, we just show the message.
+fn show_http2_hyper_error(error: &hyper::Error) -> String {
     let Some(detail) = error.source().map(ToString::to_string) else {
         return "HTTP/2 protocol error (no details available)".to_string();
     };
 
-    if detail.ends_with("error detected") {
-        format!("Unable to handle HTTP/2 response ({detail})")
-    } else if detail.ends_with("error received") {
-        format!("Server aborted the HTTP/2 request ({detail})")
-    } else {
-        format!("HTTP/2 protocol error: {detail}")
-    }
+    format!("HTTP/2 protocol error: {detail}")
 }
 
 /// Analyze URL parsing errors
