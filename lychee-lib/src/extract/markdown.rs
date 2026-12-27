@@ -1,5 +1,5 @@
 //! Extract links and fragments from markdown documents
-use std::collections::HashSet;
+use std::{collections::HashSet, str::FromStr};
 
 use log::warn;
 use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeWithOffset};
@@ -382,7 +382,7 @@ fn extract_block_heading_id(text: &str) -> Option<HeadingId> {
     }
     let inner = strip_braces(text)?;
     let attribute = find_heading_id_attribute(inner)?;
-    HeadingId::try_from(attribute).ok()
+    HeadingId::from_str(attribute).ok()
 }
 
 /// Find the last `#id` in the first group after removing the outer braces.
@@ -442,10 +442,10 @@ impl HeadingId {
     }
 }
 
-impl TryFrom<&str> for HeadingId {
-    type Error = ();
+impl FromStr for HeadingId {
+    type Err = ();
 
-    fn try_from(attribute: &str) -> Result<Self, Self::Error> {
+    fn from_str(attribute: &str) -> Result<Self, Self::Err> {
         let id = attribute.strip_prefix('#').ok_or(())?;
 
         if id.is_empty() {

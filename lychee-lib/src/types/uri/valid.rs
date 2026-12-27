@@ -1,4 +1,4 @@
-use std::{convert::TryFrom, fmt::Display, net::IpAddr};
+use std::{convert::TryFrom, fmt::Display, net::IpAddr, str::FromStr};
 
 use email_address::EmailAddress;
 use ip_network::Ipv6Network;
@@ -212,6 +212,14 @@ impl TryFrom<String> for Uri {
 
     fn try_from(s: String) -> Result<Self> {
         Uri::try_from(s.as_ref())
+    }
+}
+
+impl FromStr for Uri {
+    type Err = ErrorKind;
+
+    fn from_str(s: &str) -> Result<Self> {
+        Uri::try_from(s)
     }
 }
 
