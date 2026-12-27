@@ -1,3 +1,5 @@
+use std::str::FromStr;
+
 use anyhow::{Context, Result};
 use lychee_lib::{BaseInfo, remap::Remaps};
 
@@ -8,7 +10,7 @@ pub(crate) fn parse_remaps(remaps: &[String]) -> Result<Remaps> {
 }
 
 pub(crate) fn parse_base_info(src: &str) -> Result<BaseInfo> {
-    match BaseInfo::try_from(src) {
+    match BaseInfo::from_str(src) {
         Ok(x) => Ok(x),
         Err(e) => {
             // if context is defined, clap displays only the context string in

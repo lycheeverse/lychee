@@ -1,4 +1,4 @@
-use std::{borrow::Cow, convert::TryFrom, fmt::Display};
+use std::{borrow::Cow, convert::TryFrom, fmt::Display, str::FromStr};
 
 use crate::{ErrorKind, Uri, types::uri::raw::RawUriSpan};
 
@@ -102,5 +102,13 @@ impl TryFrom<&str> for Request {
             uri,
             ResolvedInputSource::String(Cow::Owned(s.to_owned())),
         ))
+    }
+}
+
+impl FromStr for Request {
+    type Err = ErrorKind;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Request::try_from(s)
     }
 }

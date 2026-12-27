@@ -296,6 +296,7 @@ impl Collector {
 #[cfg(test)]
 mod tests {
     use std::borrow::Cow;
+    use std::str::FromStr;
     use std::{collections::HashSet, convert::TryFrom, fs::File, io::Write};
     use test_utils::{load_fixture, mail, mock_server, website};
 
@@ -445,7 +446,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_collect_markdown_links() {
-        let base = BaseInfo::try_from("https://github.com/hello-rust/lychee/").unwrap();
+        let base = BaseInfo::from_str("https://github.com/hello-rust/lychee/").unwrap();
         let input = Input {
             source: InputSource::String(Cow::Borrowed(
                 "This is [a test](https://endler.dev). This is a relative link test [Relative Link Test](relative_link)",
@@ -466,7 +467,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_collect_html_links() {
-        let base = BaseInfo::try_from("https://github.com/lycheeverse/").unwrap();
+        let base = BaseInfo::from_str("https://github.com/lycheeverse/").unwrap();
         let input = Input {
             source: InputSource::String(Cow::Borrowed(
                 r#"<html>
@@ -492,7 +493,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_collect_html_srcset() {
-        let base = BaseInfo::try_from("https://example.com/").unwrap();
+        let base = BaseInfo::from_str("https://example.com/").unwrap();
         let input = Input {
             source: InputSource::String(Cow::Borrowed(
                 r#"
@@ -522,7 +523,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_markdown_internal_url() {
-        let base = BaseInfo::try_from("https://localhost.com/").unwrap();
+        let base = BaseInfo::from_str("https://localhost.com/").unwrap();
 
         let input = Input {
             source: InputSource::String(Cow::Borrowed(
@@ -549,7 +550,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_extract_html5_not_valid_xml_relative_links() {
-        let base = BaseInfo::try_from("https://example.com").unwrap();
+        let base = BaseInfo::from_str("https://example.com").unwrap();
         let input = load_fixture!("TEST_HTML5.html");
 
         let input = Input {
@@ -707,7 +708,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_file_path_with_base() {
-        let base = BaseInfo::try_from("/path/to/root").unwrap();
+        let base = BaseInfo::from_str("/path/to/root").unwrap();
 
         let input = Input {
             source: InputSource::String(Cow::Borrowed(

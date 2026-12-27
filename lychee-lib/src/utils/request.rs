@@ -115,6 +115,7 @@ mod tests {
     use std::borrow::Cow;
     use std::num::NonZeroUsize;
     use std::path::PathBuf;
+    use std::str::FromStr;
 
     use crate::Request;
     use crate::types::uri::raw::{RawUri, RawUriSpan};
@@ -155,7 +156,7 @@ mod tests {
 
     #[test]
     fn test_relative_url_resolution() {
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::String(Cow::Borrowed(""));
 
         let uris = vec![raw_uri("relative.html")];
@@ -171,7 +172,7 @@ mod tests {
 
     #[test]
     fn test_absolute_url_resolution() {
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::String(Cow::Borrowed(""));
 
         let uris = vec![raw_uri("https://another.com/page")];
@@ -187,7 +188,7 @@ mod tests {
 
     #[test]
     fn test_root_relative_url_resolution() {
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::String(Cow::Borrowed(""));
 
         let uris = vec![raw_uri("/root-relative")];
@@ -203,7 +204,7 @@ mod tests {
 
     #[test]
     fn test_parent_directory_url_resolution() {
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::String(Cow::Borrowed(""));
 
         let uris = vec![raw_uri("../parent")];
@@ -219,7 +220,7 @@ mod tests {
 
     #[test]
     fn test_fragment_url_resolution() {
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::String(Cow::Borrowed(""));
 
         let uris = vec![raw_uri("#fragment")];
@@ -316,7 +317,7 @@ mod tests {
     #[test]
     fn test_relative_url_resolution_from_root_dir_and_base_url() {
         let root_dir = PathBuf::from("/tmp/lychee");
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::FsPath(PathBuf::from("/some/page.html"));
 
         let uris = vec![raw_uri("relative.html")];
@@ -333,7 +334,7 @@ mod tests {
     #[test]
     fn test_absolute_url_resolution_from_root_dir_and_base_url() {
         let root_dir = PathBuf::from("/tmp/lychee");
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::FsPath(PathBuf::from("/some/page.html"));
 
         let uris = vec![raw_uri("https://another.com/page")];
@@ -350,7 +351,7 @@ mod tests {
     #[test]
     fn test_root_relative_url_resolution_from_root_dir_and_base_url() {
         let root_dir = PathBuf::from("/tmp/lychee");
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::FsPath(PathBuf::from("/some/page.html"));
 
         let uris = vec![raw_uri("/root-relative")];
@@ -367,7 +368,7 @@ mod tests {
     #[test]
     fn test_parent_directory_url_resolution_from_root_dir_and_base_url() {
         let root_dir = PathBuf::from("/tmp/lychee");
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::FsPath(PathBuf::from("/some/page.html"));
 
         let uris = vec![raw_uri("../parent")];
@@ -384,7 +385,7 @@ mod tests {
     #[test]
     fn test_fragment_url_resolution_from_root_dir_and_base_url() {
         let root_dir = PathBuf::from("/tmp/lychee");
-        let base = BaseInfo::try_from("https://example.com/path/page.html").unwrap();
+        let base = BaseInfo::from_str("https://example.com/path/page.html").unwrap();
         let source = ResolvedInputSource::FsPath(PathBuf::from("/some/page.html"));
 
         let uris = vec![raw_uri("#fragment")];

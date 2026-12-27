@@ -5,6 +5,7 @@ use reqwest::Url;
 use serde::Deserialize;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use url::ParseError;
 
 use crate::ErrorKind;
@@ -376,10 +377,10 @@ impl BaseInfo {
 ///
 /// Additionally, the empty string is accepted and will be parsed to
 /// [`BaseInfo::None`].
-impl TryFrom<&str> for BaseInfo {
-    type Error = ErrorKind;
+impl FromStr for BaseInfo {
+    type Err = ErrorKind;
 
-    fn try_from(value: &str) -> Result<Self, ErrorKind> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         if value.is_empty() {
             return Ok(BaseInfo::none());
         }
@@ -393,7 +394,7 @@ impl TryFrom<&str> for BaseInfo {
 impl TryFrom<String> for BaseInfo {
     type Error = ErrorKind;
     fn try_from(value: String) -> Result<Self, ErrorKind> {
-        BaseInfo::try_from(value.as_ref())
+        BaseInfo::from_str(value.as_ref())
     }
 }
 
@@ -402,20 +403,20 @@ mod tests {
     use super::BaseInfo;
     use reqwest::Url;
     use rstest::rstest;
-    use std::path::PathBuf;
+    use std::{path::PathBuf, str::FromStr};
 
     #[test]
     fn test_base_info_construction() {
         assert_eq!(
-            BaseInfo::try_from("https://a.com/b/?q#x").unwrap(),
+            BaseInfo::from_str("https://a.com/b/?q#x").unwrap(),
             BaseInfo::full(Url::parse("https://a.com").unwrap(), "b/?q#x".to_string())
         );
         assert_eq!(
-            BaseInfo::try_from("file:///file-path").unwrap(),
+            BaseInfo::from_str("file:///file-path").unwrap(),
             BaseInfo::NoRoot(Url::parse("file:///file-path").unwrap())
         );
         assert_eq!(
-            BaseInfo::try_from("/file-path").unwrap(),
+            BaseInfo::from_str("/file-path").unwrap(),
             BaseInfo::full(Url::parse("file:///file-path/").unwrap(), String::new())
         );
 
@@ -478,13 +479,13 @@ mod tests {
         // .url() of base-info should return the original URL with no changes to encoding
         for url_str in urls {
             let url = Url::parse(url_str).unwrap();
-            assert_eq!(BaseInfo::try_from(url_str).unwrap().url(), Some(url));
+            assert_eq!(BaseInfo::from_str(url_str).unwrap().url(), Some(url));
         }
     }
 
     #[test]
     fn test_base_info_with_http_base() {
-        let base = BaseInfo::try_from("https://a.com/c/u/").unwrap();
+        let base = BaseInfo::from_str("https://a.com/c/u/").unwrap();
         let root_dir = Url::parse("file:///root/").unwrap();
 
         // shouldn't trigger the root URL
@@ -501,7 +502,7 @@ mod tests {
 
     #[test]
     fn test_base_info_parse_with_root_dir() {
-        let base = BaseInfo::try_from("/file-path").unwrap();
+        let base = BaseInfo::from_str("/file-path").unwrap();
         let root_dir = Url::parse("file:///root/").unwrap();
 
         // first, links which shouldn't trigger the root URL
@@ -632,7 +633,7 @@ mod tests {
     #[test]
     fn test_no_root_rejects_root_relative() {
         // A file:// source without --root-dir can resolve siblings but not root-relative links
-        let no_root = BaseInfo::try_from("file:///some/path/").unwrap();
+        let no_root = BaseInfo::from_str("file:///some/path/").unwrap();
         assert_eq!(
             no_root.parse_url_text("sibling.html").unwrap(),
             Url::parse("file:///some/path/sibling.html").unwrap()
@@ -657,8 +658,8 @@ mod tests {
     #[test]
     fn test_try_from_rejects_invalid_bases() {
         // Prevent data: URLs and relative paths from silently becoming a base in the future
-        assert!(BaseInfo::try_from("data:text/plain,hello").is_err());
-        assert!(BaseInfo::try_from("relative/path").is_err());
+        assert!(BaseInfo::from_str("data:text/plain,hello").is_err());
+        assert!(BaseInfo::from_str("relative/path").is_err());
         assert!(BaseInfo::from_path(&PathBuf::from("relative")).is_err());
     }
 }

@@ -16,6 +16,7 @@ use log::debug;
 use std::ffi::OsStr;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use tokio::io::{AsyncReadExt, stdin};
 
 /// Lychee Input with optional file hint for parsing
@@ -317,10 +318,10 @@ impl Input {
     }
 }
 
-impl TryFrom<&str> for Input {
-    type Error = crate::ErrorKind;
+impl FromStr for Input {
+    type Err = crate::ErrorKind;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         Self::from_value(value)
     }
 }
