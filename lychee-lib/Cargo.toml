@@ -46,7 +46,7 @@ octocrab = { version = "0.55.0", default-features = false, features = [
 ] }
 percent-encoding = "2.3.1"
 pulldown-cmark = "0.13.4"
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 rate-limits = "0.7.0"
 regex = "1.12.2"
 reqwest = { version = "0.13.4", features = ["json", "gzip"] }
@@ -67,7 +67,7 @@ tokio-stream = "0.1.18"
 toml = "1.1.2"
 typed-builder = "0.23.2"
 url = { version = "2.5.8", features = ["serde"] }
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 
 [dependencies.par-stream]
 version = "0.10.2"
