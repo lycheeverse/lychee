@@ -131,10 +131,9 @@ impl LinkExtractor {
                 TagKind::EndTag => {
                     *self.in_style_tag.borrow_mut() = false;
                     // Extract CSS URLs from the accumulated style content
-                    let css_content = self.style_content.borrow();
+                    let css_content = self.style_content.take();
                     let css_urls = extract_css_with_default_span(&css_content);
                     self.links.borrow_mut().extend(css_urls);
-                    self.style_content.borrow_mut().clear();
                 }
             }
         }
@@ -331,6 +330,40 @@ mod tests {
         <p><b>bold</b></p>
     </body>
 </html>"#;
+
+    #[test]
+    fn test_style_block_urls() {
+        let input = r#"
+        <style>body { background: url("./a.png"); }</style>
+        <a href="./next.html">Next</a>
+        "#;
+
+        for include_verbatim in [false, true] {
+            let urls: Vec<_> = extract_html(input, include_verbatim)
+                .into_iter()
+                .map(|uri| uri.text)
+                .collect();
+            assert_eq!(urls, ["./a.png", "./next.html"]);
+        }
+    }
+
+    #[test]
+    fn test_style_blocks_reset_accumulated_css() {
+        let input = r#"
+        <style>body { background: url("./a.png"); }</style>
+        <style>div { background: url("./b.png"); }</style>
+        <style></style></style>
+        <a href="./next.html">Next</a>
+        "#;
+
+        for include_verbatim in [false, true] {
+            let urls: Vec<_> = extract_html(input, include_verbatim)
+                .into_iter()
+                .map(|uri| uri.text)
+                .collect();
+            assert_eq!(urls, ["./a.png", "./b.png", "./next.html"]);
+        }
+    }
 
     #[test]
     fn test_skip_verbatim() {
