@@ -232,7 +232,12 @@ impl WebsiteChecker {
         let status = self.check_website_inner(uri, &default_chain).await;
         let status = self.handle_insecure_url(uri, &default_chain, status).await;
 
-        let redirects = self.redirect_history.resolve(&uri.url);
+        // Redirect history is keyed by the URL that was actually requested,
+        // which never carries a fragment. Strip the fragment before the
+        // lookup so links like `/path#section` still report their redirects.
+        let mut request_url = uri.url.clone();
+        request_url.set_fragment(None);
+        let redirects = self.redirect_history.resolve(&request_url);
         (status, redirects)
     }
 
