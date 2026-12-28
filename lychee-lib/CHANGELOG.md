@@ -7,6 +7,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0](https://github.com/lycheeverse/lychee/compare/lychee-lib-v0.24.2...lychee-lib-v0.25.0) - 2026-12-27
+
+### Added
+
+- *(config)* Support per-host accept status codes ([#2223](https://github.com/lycheeverse/lychee/pull/2223))
+- Add --cache-location to configure the request cache path ([#2285](https://github.com/lycheeverse/lychee/pull/2285))
+- Match github's markdown fragment generation ([#2153](https://github.com/lycheeverse/lychee/pull/2153))
+
+### Fixed
+
+- Retry rejected transient HTTP status codes ([#2324](https://github.com/lycheeverse/lychee/pull/2324))
+- Append fallback extensions past a pre-existing extension
+- Extract issues due to not switching HTML parser states ([#2288](https://github.com/lycheeverse/lychee/pull/2288))
+- Fix markdown block heading anchors
+- Default-extension not applied to local files, and tweak help ([#2245](https://github.com/lycheeverse/lychee/pull/2245))
+- Count network errors in per-host statistics ([#2203](https://github.com/lycheeverse/lychee/pull/2203))
+
+### Other
+
+- Honor --format when dumping links ([#2339](https://github.com/lycheeverse/lychee/pull/2339))
+- Sort dependencies in Cargo.toml files ([#2330](https://github.com/lycheeverse/lychee/pull/2330))
+- Use live github API to test markdown heading fragments ([#2265](https://github.com/lycheeverse/lychee/pull/2265))
+- Fix outdated versions, file formats and test-utils MSRV ([#2329](https://github.com/lycheeverse/lychee/pull/2329))
+- Bump MSRV to Rust 1.89 for dependency updates ([#2328](https://github.com/lycheeverse/lychee/pull/2328))
+- Auto-generate JSON schema from Rust types ([#2299](https://github.com/lycheeverse/lychee/pull/2299))
+- Parameterize accepted status code tests with rstest
+- Remove unnecessary comment annotations and emphasis markup
+- Reevaluate cached status codes and simplify host accept lookup
+- *(config)* Cover per-host accept on checker, merge, and cache-key host ([#2223](https://github.com/lycheeverse/lychee/pull/2223))
+- Adapt XML extraction to quick-xml 0.42
+- Recognize block-style heading attributes
+- Refactor heading ID attribute extraction
+- Align Markdown attribute parsing with MyST behavior
+- Allow Syntax Characters in Quoted Heading Attributes
+- Handle MyST heading attributes
+- Fix Markdown fragment attribute parsing
+- Add --cache-location to README usage section
+- Extend --include-fragments docu #2278 ([#2281](https://github.com/lycheeverse/lychee/pull/2281))
+- Add MegaLinter to users list ([#2277](https://github.com/lycheeverse/lychee/pull/2277))
+- Revert "Wayback reinstate network test ([#2226](https://github.com/lycheeverse/lychee/pull/2226))" ([#2270](https://github.com/lycheeverse/lychee/pull/2270))
+- Add short per-domain statistics ([#2253](https://github.com/lycheeverse/lychee/pull/2253))
+- Add domains and links to the Per-host stats header ([#2252](https://github.com/lycheeverse/lychee/pull/2252))
+- Append fallback extensions when the pre-existing extension has a space ([#2236](https://github.com/lycheeverse/lychee/pull/2236))
+- Address block heading anchor review
+- Add generic cache to deduplicate in-progress tasks ([#2188](https://github.com/lycheeverse/lychee/pull/2188))
+- Pipeline flow in `check.rs` (streams and fewer queues) ([#2136](https://github.com/lycheeverse/lychee/pull/2136))
+- Fix broken links ([#2227](https://github.com/lycheeverse/lychee/pull/2227))
+- Wayback reinstate network test ([#2226](https://github.com/lycheeverse/lychee/pull/2226))
+- Fix/rustdoc warnings#2045 ([#2084](https://github.com/lycheeverse/lychee/pull/2084))
+- Replace Wayback Availability API with direct snapshot URLs ([#2167](https://github.com/lycheeverse/lychee/pull/2167))
+- Add binstall in docs ([#2222](https://github.com/lycheeverse/lychee/pull/2222))
+- Support HTTP request method fallback ([#2218](https://github.com/lycheeverse/lychee/pull/2218))
+- Make `lychee::latest` track the latest stable release, add `nightly` tag ([#2219](https://github.com/lycheeverse/lychee/pull/2219))
+- Treat .qmd and .Rmd files as Markdown ([#2172](https://github.com/lycheeverse/lychee/pull/2172))
+- Replace custom rate limit header parsing with rate-limits crate ([#2135](https://github.com/lycheeverse/lychee/pull/2135))
+- Remove deprecated legacy cookie format support ([#2215](https://github.com/lycheeverse/lychee/pull/2215))
+- Remove broken GitHub Action TOC link in README ([#2216](https://github.com/lycheeverse/lychee/pull/2216))
+- Remove deprecated flags from codebase. ([#2208](https://github.com/lycheeverse/lychee/pull/2208))
+- Tweaks features table in readme ([#2171](https://github.com/lycheeverse/lychee/pull/2171))
+- Use hints for root-relative links error ([#2197](https://github.com/lycheeverse/lychee/pull/2197))
+- Credit NLnet ([#2200](https://github.com/lycheeverse/lychee/pull/2200))
+- Move basic auth credentials out of request  ([#2164](https://github.com/lycheeverse/lychee/pull/2164))
+
 ## [0.24.2](https://github.com/lycheeverse/lychee/compare/lychee-lib-v0.24.1...lychee-lib-v0.24.2) - 2026-04-30
 
 ### Added
