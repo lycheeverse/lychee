@@ -83,7 +83,10 @@ impl FromStr for StatusRange {
                          Did you mean `{start}..={end}` or `{start},{end}`?"
                     );
                 }
-                Self::new(start, end - 1)
+                let end = end
+                    .checked_sub(1)
+                    .ok_or(StatusRangeError::InvalidRangeIndices)?;
+                Self::new(start, end)
             }
         }
     }
@@ -219,6 +222,9 @@ mod test {
     #[case("..100", StatusRangeError::InvalidRangeIndices)]
     #[case("200..=100", StatusRangeError::InvalidRangeIndices)]
     #[case("100..100", StatusRangeError::InvalidRangeIndices)]
+    #[case("200..0", StatusRangeError::InvalidRangeIndices)]
+    #[case("..0", StatusRangeError::InvalidRangeIndices)]
+    #[case("0..0", StatusRangeError::InvalidRangeIndices)]
     #[case("..=", StatusRangeError::NoRangePattern)]
     #[case("100..=", StatusRangeError::NoRangePattern)]
     #[case("-100..=100", StatusRangeError::NoRangePattern)]
