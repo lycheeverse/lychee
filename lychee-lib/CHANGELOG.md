@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.1](https://github.com/lycheeverse/lychee/compare/lychee-lib-v0.25.0...lychee-lib-v0.25.1) - 2026-12-30
+
+### Fixed
+
+- return an error instead of panicking on accept ranges ending at 0 ([#2388](https://github.com/lycheeverse/lychee/pull/2388))
+- prevent the html5ever parser from panicking after style blocks ([#2380](https://github.com/lycheeverse/lychee/pull/2380))
+
 ## [0.25.0](https://github.com/lycheeverse/lychee/compare/lychee-lib-v0.24.2...lychee-lib-v0.25.0) - 2026-12-27
 
 ### Added

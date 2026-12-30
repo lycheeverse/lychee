@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.1](https://github.com/lycheeverse/lychee/compare/lychee-v0.25.0...lychee-v0.25.1) - 2026-12-30
+
+### Other
+
+- *(deps)* align duplicate transitive dependencies ([#2392](https://github.com/lycheeverse/lychee/pull/2392))
+
 ## [0.25.0](https://github.com/lycheeverse/lychee/compare/lychee-v0.24.2...lychee-v0.25.0) - 2026-12-27
 
 ### Added
