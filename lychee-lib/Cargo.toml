@@ -65,7 +65,7 @@ thiserror = "2.0.18"
 tokio = { version = "1.52.2", features = ["full"] }
 tokio-stream = "0.1.18"
 toml = "1.1.2"
-typed-builder = "0.24.1"
+typed-builder = "0.23.2"
 url = { version = "2.5.8", features = ["serde"] }
 walkdir = "3.1.1"
 
