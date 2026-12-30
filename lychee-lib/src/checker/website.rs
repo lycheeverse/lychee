@@ -1,5 +1,6 @@
 use crate::{
     BasicAuthExtractor, ErrorKind, FileType, FragmentCheckerOptions, Methods, Status, Uri,
+    async_lib::cache::Cache,
     chain::{Chain, ChainResult, ClientRequestChains, Handler, RequestChain},
     quirks::Quirks,
     ratelimit::HostPool,
@@ -68,6 +69,12 @@ pub(crate) struct WebsiteChecker {
 
     /// Basic auth extractor to obtain credentials from.
     basic_auth: BasicAuthExtractor,
+
+    /// Failures that outlasted all retries, so that duplicates don't repeat them.
+    ///
+    /// The `bool` is whether the body is needed, because reading the body can
+    /// time out where the headers alone don't.
+    exhausted_retries: Arc<Cache<(Method, Url, bool), Option<Status>>>,
 }
 
 impl WebsiteChecker {
@@ -104,7 +111,47 @@ impl WebsiteChecker {
             fragment_checker: FragmentChecker::new(),
             host_pool,
             basic_auth,
+            exhausted_retries: Arc::default(),
         }
+    }
+
+    /// Check a request, unless a duplicate has already used up its retries.
+    ///
+    /// Only retryable failures are shared. The per-host cache handles the rest,
+    /// which can depend on the URL fragment.
+    async fn check_request(&self, request: Request) -> Status {
+        let needs_body = self.checks_fragment(&request);
+        let mut url = request.url().clone();
+        url.set_fragment(None);
+        let key = (request.method().clone(), url, needs_body);
+
+        match self.exhausted_retries.lock_entry(&key) {
+            Ok(setter) => {
+                let status = self.retry_request(request).await;
+                setter.set(share_retryable(&status));
+                status
+            }
+            Err(getter) => {
+                // Waiting only fails if the first check was cancelled.
+                let shared = getter.wait().await.ok();
+                match shared
+                    .as_deref()
+                    .and_then(Option::as_ref)
+                    .and_then(share_retryable)
+                {
+                    Some(status) => status,
+                    None => self.retry_request(request).await,
+                }
+            }
+        }
+    }
+
+    /// Whether the response body is needed to look for the URL fragment.
+    fn checks_fragment(&self, request: &Request) -> bool {
+        self.fragment_checker_options.any_enabled()
+            && request.method() == Method::GET
+            // This last part ensures empty and top fragments do not trigger body retrieval.
+            && request.url().fragment().is_some_and(|x| !x.is_empty())
     }
 
     /// Retry requests up to `max_retries` times
@@ -130,12 +177,8 @@ impl WebsiteChecker {
 
     /// Check a URI using [reqwest](https://github.com/seanmonstar/reqwest).
     async fn check_default(&self, request: Request) -> Status {
-        let method = request.method().clone();
         let request_url = request.url().clone();
-        let check_request_fragments = self.fragment_checker_options.any_enabled()
-            && method == Method::GET
-            // This last part ensures empty and top fragments do not trigger body retrieval.
-            && request_url.fragment().is_some_and(|x| !x.is_empty());
+        let check_request_fragments = self.checks_fragment(&request);
 
         match self
             .host_pool
@@ -371,6 +414,23 @@ impl WebsiteChecker {
     }
 }
 
+/// Copies a [`Status`] that the per-host cache skips because it is retryable.
+///
+/// Accepted status codes (e.g. `--accept 429`) count too, as the host's backoff
+/// applies to them all the same.
+fn share_retryable(status: &Status) -> Option<Status> {
+    match status {
+        Status::Timeout(code) => Some(Status::Timeout(*code)),
+        Status::Ok(code) if code.should_retry() => Some(Status::Ok(*code)),
+        Status::Error(ErrorKind::RejectedStatusCode(code)) if code.should_retry() => {
+            Some(Status::Error(ErrorKind::RejectedStatusCode(*code)))
+        }
+        Status::Cached(cached) => Some(Status::Cached(*cached)),
+        status if status.should_retry() => Some(Status::Cached(status.into())),
+        _ => None,
+    }
+}
+
 /// Clones a `reqwest::Request`.
 ///
 /// # Safety
@@ -387,20 +447,24 @@ fn clone_unwrap(request: &Request) -> Request {
 #[async_trait]
 impl Handler<Request, Status> for WebsiteChecker {
     async fn handle(&mut self, input: Request) -> ChainResult<Request, Status> {
-        ChainResult::Done(self.retry_request(input).await)
+        ChainResult::Done(self.check_request(input).await)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{str::FromStr, sync::Arc, time::Duration};
+    use std::{collections::HashSet, str::FromStr, sync::Arc, time::Duration};
 
     use http::{Method, StatusCode};
     use octocrab::Octocrab;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
     use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method as method_matcher};
 
     use crate::{
-        BasicAuthExtractor, FragmentCheckerOptions, StatusCodeSelector, Uri,
+        BasicAuthExtractor, ErrorKind, FragmentCheckerOptions, Status, StatusCodeSelector, Uri,
         chain::RequestChain,
         checker::website::WebsiteChecker,
         ratelimit::{HostConfig, HostConfigs, HostKey, HostPool, RateLimitConfig},
@@ -553,6 +617,127 @@ mod tests {
             status.is_error(),
             "without a per-host override, 429 should be an error, got {status:?}"
         );
+    }
+
+    /// Concurrently check 20 URLs that differ only in their fragment.
+    async fn check_duplicates(checker: &WebsiteChecker, server: &MockServer) -> Vec<Status> {
+        let uris: Vec<_> = (0..20)
+            .map(|i| Uri::try_from(format!("{}/#{i}", server.uri()).as_str()).unwrap())
+            .collect();
+        let checks = uris.iter().map(|uri| checker.check_website(uri));
+        futures::future::join_all(checks)
+            .await
+            .into_iter()
+            .map(|(status, _)| status)
+            .collect()
+    }
+
+    /// Duplicates of a failing URL don't repeat its retries and backoff.
+    #[tokio::test]
+    async fn test_duplicates_share_exhausted_retries() {
+        let server = MockServer::start().await;
+        Mock::given(method_matcher("GET"))
+            .respond_with(ResponseTemplate::new(429))
+            .expect(2) // first attempt and one retry
+            .mount(&server)
+            .await;
+
+        let methods = Methods::from_str("get").unwrap();
+        let mut checker = checker_with(methods, reqwest::Client::new(), HostConfigs::default());
+        checker.max_retries = 1;
+
+        // Without sharing, the backoff would keep this test busy for minutes.
+        let statuses =
+            tokio::time::timeout(Duration::from_secs(20), check_duplicates(&checker, &server))
+                .await
+                .expect("duplicates should not repeat the backoff");
+
+        for status in statuses {
+            assert!(
+                matches!(
+                    status,
+                    Status::Error(ErrorKind::RejectedStatusCode(StatusCode::TOO_MANY_REQUESTS))
+                ),
+                "duplicates should report the original error, got {status:?}"
+            );
+        }
+    }
+
+    /// The host backs off on a 429 even if it is accepted, so duplicates have to
+    /// share accepted responses too.
+    #[tokio::test]
+    async fn test_duplicates_share_accepted_retryable_status() {
+        let server = MockServer::start().await;
+        Mock::given(method_matcher("GET"))
+            .respond_with(ResponseTemplate::new(429))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let methods = Methods::from_str("get").unwrap();
+        let mut checker = checker_with(methods, reqwest::Client::new(), HostConfigs::default());
+        checker.accepted = HashSet::from([StatusCode::TOO_MANY_REQUESTS]);
+
+        for status in check_duplicates(&checker, &server).await {
+            assert!(status.is_success(), "429 is accepted, got {status:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_duplicates_share_timeout() {
+        let server = MockServer::start().await;
+        Mock::given(method_matcher("GET"))
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(1))
+            .build()
+            .unwrap();
+        let methods = Methods::from_str("get").unwrap();
+        let checker = checker_with(methods, client, HostConfigs::default());
+
+        for status in check_duplicates(&checker, &server).await {
+            assert!(status.is_timeout(), "expected a timeout, got {status:?}");
+        }
+    }
+
+    /// A URL whose body times out can still pass without a fragment, where only
+    /// the headers are needed.
+    #[tokio::test]
+    async fn test_body_timeout_is_not_shared_with_header_only_check() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        // Send the headers right away, but never the promised body.
+        tokio::spawn(async move {
+            let mut open = vec![];
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buffer = [0; 1024];
+                let _ = stream.read(&mut buffer).await;
+                let headers =
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 9\r\n\r\n";
+                let _ = stream.write_all(headers.as_bytes()).await;
+                open.push(stream);
+            }
+        });
+
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(1))
+            .build()
+            .unwrap();
+        let methods = Methods::from_str("get").unwrap();
+        let mut checker = checker_with(methods, client, HostConfigs::default());
+        checker.fragment_checker_options.check_anchor_fragments = true;
+
+        let with_fragment = Uri::try_from(format!("{url}#a").as_str()).unwrap();
+        let (status, _) = checker.check_website(&with_fragment).await;
+        assert!(status.is_timeout(), "expected a timeout, got {status:?}");
+
+        let without_fragment = Uri::try_from(url.as_str()).unwrap();
+        let (status, _) = checker.check_website(&without_fragment).await;
+        assert!(status.is_success(), "expected success, got {status:?}");
     }
 
     fn get_checker(client: Octocrab) -> WebsiteChecker {
