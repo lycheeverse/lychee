@@ -249,20 +249,9 @@ impl TryFrom<&str> for Uri {
             Err(err) => {
                 // This could be a relative URL or a mail address or something
                 // else entirely. Try the mail address check first, as it's the
-                // most common case. Note that we use a relatively weak check
-                // here because
-                // - `fast_chemail::parse_email` does not accept parameters
-                //   (`foo@example?subject=bar`), which are common for website
-                //   contact forms
-                // - `check_if_email_exists` does additional spam detection,
-                //   which we only want to execute when checking the email
-                //   addresses, but not when printing all links with `--dump`.
-                if EmailAddress::is_valid(s) {
-                    // Use the `mailto:` scheme for mail addresses,
-                    // which will allow `Url::parse` to parse them.
-                    if let Ok(uri) = Url::parse(&format!("mailto:{s}")) {
-                        return Ok(uri.into());
-                    }
+                // most common case.
+                if let Some(uri) = mailto_uri(s) {
+                    return Ok(uri);
                 }
 
                 // We do not handle relative URLs here, as we do not know the base URL.
@@ -270,6 +259,31 @@ impl TryFrom<&str> for Uri {
             }
         }
     }
+}
+
+/// Convert a mail address into a `mailto:` URI.
+///
+/// Query parameters (e.g. `foo@example.com?subject=Hello`) are common for
+/// website contact forms, but `email_address` does not accept them as part of
+/// the address. Split them off before validating the address and reattach them
+/// to the resulting `mailto:` URI.
+fn mailto_uri(s: &str) -> Option<Uri> {
+    // Validate the string as-is first so that quoted local parts containing
+    // `?` are not mistaken for query parameters.
+    if EmailAddress::is_valid(s) {
+        // Use the `mailto:` scheme for mail addresses,
+        // which will allow `Url::parse` to parse them.
+        return Url::parse(&format!("mailto:{s}")).ok().map(Uri::from);
+    }
+
+    let (address, query) = s.split_once('?')?;
+    if !EmailAddress::is_valid(address) {
+        return None;
+    }
+
+    Url::parse(&format!("mailto:{address}?{query}"))
+        .ok()
+        .map(Uri::from)
 }
 
 impl TryFrom<RawUri> for Uri {
@@ -336,6 +350,15 @@ mod tests {
             Uri::try_from("mail@example.com?foo=bar"),
             Ok(mail!("mail@example.com?foo=bar"))
         );
+        assert_eq!(
+            Uri::try_from("mailto:mail@example.com?foo=bar"),
+            Ok(mail!("mail@example.com?foo=bar"))
+        );
+        assert_eq!(
+            Uri::try_from("mail@example.com?subject=Hello%20World"),
+            Ok(mail!("mail@example.com?subject=Hello%20World"))
+        );
+        assert!(Uri::try_from("not-an-email?foo=bar").is_err());
     }
 
     #[test]
