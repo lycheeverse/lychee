@@ -204,6 +204,7 @@ mod test {
     #[case("200..=300,100..=250", vec![100, 150, 200, 250, 300], vec![350], 1)]
     #[case("100..=200,150..=200", vec![100, 150, 200], vec![250, 300], 1)]
     #[case("100..=200,300", vec![100, 110, 200, 300], vec![250, 350], 2)]
+    #[case("404,200..=499", vec![200, 403, 404, 499], vec![199, 500], 1)]
     fn test_from_str(
         #[case] input: &str,
         #[case] valid_values: Vec<u16>,
@@ -228,6 +229,7 @@ mod test {
     #[case(r"accept = ['200', '429']", vec![200, 429], vec![404], 2)]
     #[case(r"accept = '200, 429'", vec![200, 429], vec![404], 2)]
     #[case(r"accept = [200, 429]", vec![200, 429], vec![404], 2)]
+    #[case(r"accept = [429, '400..=499']", vec![400, 429, 499], vec![399, 500], 1)]
     #[case(r"accept = '200'", vec![200], vec![404], 1)]
     #[case(r"accept = 200", vec![200], vec![404], 1)]
     fn test_deserialize(
