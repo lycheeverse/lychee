@@ -4488,25 +4488,53 @@ file:///TMP/a/b/c/ROOT/server/1/up-one.html
     async fn test_text_fragments_in_files() -> Result<()> {
         let fixtures_dir = fixtures_path!().join("text_fragments");
 
-        cargo_bin_cmd!()
-            .arg("--include-fragments=full")
-            .arg("--root-dir")
-            .arg(&fixtures_dir)
-            .arg(fixtures_dir.join("should-match.html"))
-            .assert()
-            .success()
-            .stdout(contains("5 Total"))
-            .stdout(contains("0 Errors"));
+        for mode in ["full", "text-only"] {
+            cargo_bin_cmd!()
+                .arg(format!("--include-fragments={mode}"))
+                .arg("--root-dir")
+                .arg(&fixtures_dir)
+                .arg(fixtures_dir.join("should-match.html"))
+                .assert()
+                .success()
+                .stdout(contains("5 Total"))
+                .stdout(contains("0 Errors"));
+
+            cargo_bin_cmd!()
+                .arg(format!("--include-fragments={mode}"))
+                .arg("--root-dir")
+                .arg(&fixtures_dir)
+                .arg(fixtures_dir.join("should-not-match.html"))
+                .assert()
+                .failure()
+                .stdout(contains("4 Total"))
+                .stdout(contains("4 Errors"));
+        }
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_directory_fragments_with_text_only() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        std::fs::create_dir(dir.path().join("docs"))?;
+        let input = dir.path().join("index.html");
+        std::fs::write(&input, r#"<a href="docs/#missing">Docs</a>"#)?;
 
         cargo_bin_cmd!()
-            .arg("--include-fragments=full")
-            .arg("--root-dir")
-            .arg(&fixtures_dir)
-            .arg(fixtures_dir.join("should-not-match.html"))
+            .arg("--offline")
+            .arg("--include-fragments=text-only")
+            .arg(&input)
+            .assert()
+            .success()
+            .stdout(contains("1 Total"));
+
+        cargo_bin_cmd!()
+            .arg("--offline")
+            .arg("--include-fragments=anchor-only")
+            .arg(&input)
             .assert()
             .failure()
-            .stdout(contains("4 Total"))
-            .stdout(contains("4 Errors"));
+            .stdout(contains("Cannot find fragment"));
 
         Ok(())
     }
