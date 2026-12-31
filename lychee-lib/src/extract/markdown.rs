@@ -2,7 +2,9 @@
 use std::{collections::HashSet, str::FromStr};
 
 use log::warn;
-use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeWithOffset};
+use pulldown_cmark::{
+    CodeBlockKind, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeWithOffset,
+};
 
 use crate::{
     checker::wikilink::wikilink,
@@ -32,9 +34,11 @@ fn md_extensions() -> Options {
 pub(crate) fn extract_markdown(
     input: &str,
     include_verbatim: bool,
+    include_indented_code_blocks: bool,
     include_wikilinks: bool,
 ) -> Vec<RawUri> {
     let mut inside_code_block = false;
+    let mut inside_indented_code_block = false;
     let mut inside_link_label = false; // encountering `X` in `[X]()`
     let mut inside_extracted_link = false; // prevent double extraction when encountering `Text(X)` in `<X>` or `[[X]]`
 
@@ -117,12 +121,14 @@ pub(crate) fn extract_markdown(
             Event::Start(Tag::Image { dest_url, .. }) => Some(extract_image(&dest_url, span_provider.span(span.start))),
 
             // A code block (inline or fenced).
-            Event::Start(Tag::CodeBlock(_)) => {
+            Event::Start(Tag::CodeBlock(kind)) => {
                 inside_code_block = true;
+                inside_indented_code_block = matches!(kind, CodeBlockKind::Indented);
                 None
             }
             Event::End(TagEnd::CodeBlock) => {
                 inside_code_block = false;
+                inside_indented_code_block = false;
                 None
             }
 
@@ -130,7 +136,9 @@ pub(crate) fn extract_markdown(
             Event::Text(txt) => {
                 if inside_extracted_link
                     || (inside_link_label && !include_verbatim)
-                    || (inside_code_block && !include_verbatim) {
+                    || (inside_code_block
+                        && !include_verbatim
+                        && !(inside_indented_code_block && include_indented_code_blocks)) {
                     None
                 } else {
                     Some(extract_raw_uri_from_plaintext(
@@ -742,8 +750,47 @@ This paragraph consumes the pending block attribute.
             },
         ];
 
-        let uris = extract_markdown(MD_INPUT, false, false);
+        let uris = extract_markdown(MD_INPUT, false, false, false);
         assert_eq!(uris, expected);
+    }
+
+    #[test]
+    fn test_include_indented_code_blocks() {
+        let input = r#"# Example
+
+!!! info "What are panes?"
+
+    Check out the [documentation page on panes](https://learn.microsoft.com/en-us/windows/terminal/panes) to learn more.
+
+=== "Tab"
+
+    The glossary is [appended](https://facelessuser.github.io/pymdown-extensions/extensions/snippets/#auto-append-snippets).
+
+```sh
+curl -fsSL https://get.chezmoi.io | sh
+```
+"#;
+        let expected = vec![
+            "https://learn.microsoft.com/en-us/windows/terminal/panes",
+            "https://facelessuser.github.io/pymdown-extensions/extensions/snippets/#auto-append-snippets",
+        ];
+        let texts = |include_verbatim, include_indented| -> Vec<String> {
+            extract_markdown(input, include_verbatim, include_indented, false)
+                .into_iter()
+                .map(|uri| uri.text)
+                .collect()
+        };
+
+        assert!(texts(false, false).is_empty());
+        assert_eq!(texts(false, true), expected);
+        let all = texts(true, false);
+        assert_eq!(all.len(), 3);
+        assert!(all.contains(&"https://get.chezmoi.io".to_string()));
+
+        // Inline code stays skipped unless `include_verbatim` is set.
+        let inline = "`https://inline.example.com`\n";
+        assert!(extract_markdown(inline, false, true, false).is_empty());
+        assert_eq!(extract_markdown(inline, true, false, false).len(), 1);
     }
 
     #[test]
@@ -775,7 +822,7 @@ This paragraph consumes the pending block attribute.
             },
         ];
 
-        let uris = extract_markdown(MD_INPUT, true, false);
+        let uris = extract_markdown(MD_INPUT, true, false, false);
         assert_eq!(uris, expected);
     }
 
@@ -791,7 +838,7 @@ Some pre-formatted http://pre.com
 
         let expected = vec![];
 
-        let uris = extract_markdown(input, false, false);
+        let uris = extract_markdown(input, false, false, false);
         assert_eq!(uris, expected);
     }
 
@@ -802,7 +849,7 @@ $$
 [\psi](\mathbf{L})
 $$
 ";
-        let uris = extract_markdown(input, true, false);
+        let uris = extract_markdown(input, true, false, false);
         assert_eq!(uris, []);
     }
 
@@ -810,7 +857,7 @@ $$
     fn test_single_word_footnote_is_not_detected_as_link() {
         let markdown = "This footnote is[^actually] a link.\n\n[^actually]: not";
         let expected = vec![];
-        let uris = extract_markdown(markdown, true, false);
+        let uris = extract_markdown(markdown, true, false, false);
         assert_eq!(uris, expected);
     }
 
@@ -823,7 +870,7 @@ $$
             attribute: None,
             span: span(1, 1),
         }];
-        let uris = extract_markdown(markdown, true, false);
+        let uris = extract_markdown(markdown, true, false, false);
         assert_eq!(uris, expected);
     }
 
@@ -836,7 +883,7 @@ $$
             attribute: None,
             span: span(1, 1),
         }];
-        let uris = extract_markdown(markdown, true, false);
+        let uris = extract_markdown(markdown, true, false, false);
         assert_eq!(uris, expected);
     }
 
@@ -849,7 +896,7 @@ $$
             attribute: Some("wikilink".to_string()),
             span: span(1, 3),
         }];
-        let uris = extract_markdown(markdown, true, true);
+        let uris = extract_markdown(markdown, true, false, true);
         assert_eq!(uris, expected);
     }
 
@@ -870,14 +917,14 @@ $$
                 span: span(1, 38),
             },
         ];
-        let uris = extract_markdown(markdown, true, true);
+        let uris = extract_markdown(markdown, true, false, true);
         assert_eq!(uris, expected);
     }
 
     #[test]
     fn test_ignore_gitlab_toc() {
         let markdown = r"[[_TOC_]][TOC]";
-        let uris = extract_markdown(markdown, true, true);
+        let uris = extract_markdown(markdown, true, false, true);
         assert_eq!(uris, []);
     }
 
@@ -886,8 +933,8 @@ $$
     #[test]
     fn test_autolink() {
         let markdown = "<http://example>";
-        assert_eq!(extract_markdown(markdown, false, false).len(), 1);
-        assert_eq!(extract_markdown(markdown, true, false).len(), 1);
+        assert_eq!(extract_markdown(markdown, false, false, false).len(), 1);
+        assert_eq!(extract_markdown(markdown, true, false, false).len(), 1);
     }
 
     #[test]
@@ -895,7 +942,7 @@ $$
         // Test that link text is not extracted as a separate link by default
         let markdown =
             r"[https://lycheerepublic.gov/notexist (archive.org link)](https://example.com)";
-        let uris = extract_markdown(markdown, false, false);
+        let uris = extract_markdown(markdown, false, false, false);
 
         // Should only extract the destination URL, not the link text
         let expected = vec![RawUri {
@@ -918,7 +965,7 @@ $$
         // Test that link text IS extracted when include_verbatim is true
         let markdown =
             r"[https://lycheerepublic.gov/notexist (archive.org link)](https://example.com)";
-        let uris = extract_markdown(markdown, true, false);
+        let uris = extract_markdown(markdown, true, false, false);
 
         // Should extract both the link text AND the destination URL
         let expected = vec![
@@ -964,7 +1011,7 @@ Shortcut link: [link4]
 [link3]: target3.md
 [link4]: target4.md
 ";
-        let uris = extract_markdown(markdown, false, false);
+        let uris = extract_markdown(markdown, false, false, false);
 
         let expected = vec![
             RawUri {
@@ -1011,7 +1058,7 @@ Shortcut link: [link4]
 [[foo#bar]]
 [[foo#bar|baz]]
 ";
-        let uris = extract_markdown(markdown, true, true);
+        let uris = extract_markdown(markdown, true, false, true);
         let expected = vec![
             RawUri {
                 text: "foo".to_string(),
@@ -1050,7 +1097,7 @@ Shortcut link: [link4]
             span: span(2, 22),
         }];
 
-        let uris = extract_markdown(input, false, false);
+        let uris = extract_markdown(input, false, false, false);
 
         assert_eq!(uris, expected);
     }
@@ -1063,7 +1110,7 @@ Shortcut link: [link4]
 [[#bar|baz]]
 ";
 
-        let uris = extract_markdown(markdown, true, true);
+        let uris = extract_markdown(markdown, true, false, true);
         assert_eq!(uris, []);
     }
 
@@ -1085,7 +1132,7 @@ Shortcut link: [link4]
             span: span(4, 11),
         }];
 
-        let uris = extract_markdown(input, false, false);
+        let uris = extract_markdown(input, false, false, false);
 
         assert_eq!(uris, expected);
     }
@@ -1103,7 +1150,7 @@ Shortcut link: [link4]
 
 <span>[another link](https://example.com/another)</span>";
 
-        let uris = extract_markdown(input, false, false);
+        let uris = extract_markdown(input, false, false, false);
 
         // Verify both Markdown links are extracted
         let expected_urls = vec![
@@ -1130,7 +1177,7 @@ Shortcut link: [link4]
     #[test]
     fn test_remove_wikilink_potholes_and_fragments() {
         let markdown = r"[[foo#bar|baz]]";
-        let uris = extract_markdown(markdown, true, true);
+        let uris = extract_markdown(markdown, true, false, true);
         let expected = vec![RawUri {
             text: "foo".to_string(),
             element: Some("a".to_string()),

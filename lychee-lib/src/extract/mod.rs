@@ -22,6 +22,7 @@ use xml::extract_xml;
 pub struct Extractor {
     use_html5ever: bool,
     include_verbatim: bool,
+    include_indented_code_blocks: bool,
     include_wikilinks: bool,
 }
 
@@ -43,8 +44,17 @@ impl Extractor {
         Self {
             use_html5ever,
             include_verbatim,
+            include_indented_code_blocks: false,
             include_wikilinks,
         }
+    }
+
+    /// Include links in Markdown indented code blocks without including fenced
+    /// code blocks or inline code.
+    #[must_use]
+    pub const fn include_indented_code_blocks(mut self, yes: bool) -> Self {
+        self.include_indented_code_blocks = yes;
+        self
     }
 
     /// Main entrypoint for extracting links from various sources
@@ -53,9 +63,12 @@ impl Extractor {
     pub fn extract(&self, input_content: &InputContent) -> Vec<RawUri> {
         let content = &input_content.content;
         match input_content.file_type {
-            FileType::Markdown => {
-                extract_markdown(content, self.include_verbatim, self.include_wikilinks)
-            }
+            FileType::Markdown => extract_markdown(
+                content,
+                self.include_verbatim,
+                self.include_indented_code_blocks,
+                self.include_wikilinks,
+            ),
             FileType::Html => {
                 if self.use_html5ever {
                     html::html5ever::extract_html(content, self.include_verbatim)

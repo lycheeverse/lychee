@@ -389,6 +389,7 @@ async fn run(opts: &LycheeOptions) -> Result<i32> {
         // be aware that "no ignore" means do *not* ignore files
         .skip_ignored(!opts.config.no_ignore())
         .include_verbatim(opts.config.include_verbatim())
+        .include_indented_code_blocks(opts.config.include_indented_code_blocks())
         .headers(HeaderMap::from_header_pairs(&opts.config.headers())?)
         .excluded_paths(PathExcludes::new(opts.config.exclude_path.clone())?)
         // File a bug if you rely on this envvar! It's going to go away eventually.

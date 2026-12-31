@@ -28,6 +28,7 @@ pub struct Collector {
     skip_ignored: bool,
     skip_hidden: bool,
     include_verbatim: bool,
+    include_indented_code_blocks: bool,
     include_wikilinks: bool,
     use_html5ever: bool,
     root_dir: Option<PathBuf>,
@@ -58,6 +59,7 @@ impl Default for Collector {
             basic_auth_extractor: None,
             skip_missing_inputs: false,
             include_verbatim: false,
+            include_indented_code_blocks: false,
             include_wikilinks: false,
             use_html5ever: false,
             skip_hidden: true,
@@ -113,6 +115,7 @@ impl Collector {
             basic_auth_extractor: None,
             skip_missing_inputs: false,
             include_verbatim: false,
+            include_indented_code_blocks: false,
             include_wikilinks: false,
             use_html5ever: false,
             skip_hidden: true,
@@ -187,6 +190,14 @@ impl Collector {
         self
     }
 
+    /// Include links in Markdown indented code blocks without including
+    /// fenced code blocks or inline code.
+    #[must_use]
+    pub const fn include_indented_code_blocks(mut self, yes: bool) -> Self {
+        self.include_indented_code_blocks = yes;
+        self
+    }
+
     /// Check WikiLinks in Markdown files
     #[allow(clippy::doc_markdown)]
     #[must_use]
@@ -256,7 +267,8 @@ impl Collector {
             self.use_html5ever,
             self.include_verbatim,
             self.include_wikilinks,
-        );
+        )
+        .include_indented_code_blocks(self.include_indented_code_blocks);
 
         stream::iter(inputs)
             .par_then_unordered(None, move |input| {
