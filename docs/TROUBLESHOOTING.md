@@ -58,15 +58,11 @@ See more info about the Accept header
 ## Unreachable Mail Address
 
 You can check email addresses by providing the `--include-mail` flag.
-We use https://github.com/reacherhq/check-if-email-exists for email checking.
-You can test your mail address with curl:
+We use https://crates.io/crates/mailify-lib for email checking.
+You can test your mail address with lychee:
 
 ```bash
- curl -X POST \
-  'https://api.reacher.email/v0/check_email' \
-  -H 'content-type: application/json' \
-  -H 'authorization: test_api_token' \
-  -d '{"to_email": "box@domain.test"}'
+echo 'box@domain.test' | lychee --include-mail -
 ```
 
 Some settings on your mail server (such as `SPF` Policy, `DNSBL`) may prevent
