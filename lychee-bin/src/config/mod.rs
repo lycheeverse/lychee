@@ -668,6 +668,12 @@ pub(crate) struct Config {
     #[serde(default)]
     include_verbatim: Option<bool>,
 
+    /// Find links in Markdown indented code blocks, e.g. MkDocs admonitions
+    /// and content tabs, while skipping fenced code blocks and inline code
+    #[arg(long, optional_bool_flag())]
+    #[serde(default)]
+    include_indented_code_blocks: Option<bool>,
+
     /// Ignore case when expanding filesystem path glob inputs
     #[arg(long, optional_bool_flag())]
     #[serde(default)]
@@ -913,6 +919,10 @@ impl Config {
         self.include_verbatim.unwrap_or(false)
     }
 
+    pub(crate) fn include_indented_code_blocks(&self) -> bool {
+        self.include_indented_code_blocks.unwrap_or(false)
+    }
+
     pub(crate) fn include_wikilinks(&self) -> bool {
         self.include_wikilinks.unwrap_or(false)
     }
@@ -1009,6 +1019,7 @@ impl Config {
                 host_stats,
                 include_fragments,
                 include_mail,
+                include_indented_code_blocks,
                 include_verbatim,
                 include_wikilinks,
                 index_files,

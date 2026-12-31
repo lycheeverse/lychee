@@ -642,6 +642,10 @@ Options:
       --include-verbatim[=<false|true>]
           Find links in verbatim sections like `pre`- and `code` blocks
 
+      --include-indented-code-blocks[=<false|true>]
+          Find links in Markdown indented code blocks, e.g. MkDocs admonitions
+          and content tabs, while skipping fenced code blocks and inline code
+
       --include-wikilinks[=<false|true>]
           Check WikiLinks in Markdown files, this requires specifying --base-url
 

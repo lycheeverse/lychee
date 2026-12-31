@@ -1882,6 +1882,29 @@ The config file should contain every possible key for documentation purposes."
     }
 
     #[test]
+    fn test_include_indented_code_blocks() {
+        let input = fixtures_path!().join("TEST_MKDOCS_ADMONITION.md");
+
+        cargo_bin_cmd!()
+            .arg("--dump")
+            .arg(&input)
+            .assert()
+            .success()
+            .stdout(is_empty());
+
+        cargo_bin_cmd!()
+            .arg("--include-indented-code-blocks")
+            .arg("--dump")
+            .arg(&input)
+            .assert()
+            .success()
+            .stdout(contains("https://learn.microsoft.com/en-us/windows/terminal/panes"))
+            .stdout(contains("https://facelessuser.github.io/pymdown-extensions/extensions/snippets/#auto-append-snippets"))
+            .stdout(contains("get.chezmoi.io").not())
+            .stdout(contains("inline.example.com").not());
+    }
+
+    #[test]
     fn test_include_verbatim() {
         let input = fixtures_path!().join("TEST_CODE_BLOCKS.md");
 
