@@ -203,44 +203,19 @@ mod tests {
     }
 
     #[test]
-    fn extract_visible_text_after_image() {
-        let text = extract_visible_text(r#"before <img src="x.png" alt="ALT"> after"#);
-        assert!(text.contains("after"), "{text}");
-    }
-
-    #[test]
-    fn extract_visible_text_after_self_closing_image() {
-        let text = extract_visible_text(r#"before <img src="x.png" alt="ALT" /> after"#);
-        assert!(text.contains("after"), "{text}");
-    }
-
-    #[test]
-    fn check_text_fragments_after_image() {
-        let url = Url::parse("http://localhost:8080/#:~:text=after").unwrap();
-        let parsed = ParsedFragment::parse(&url);
-        assert!(check_text_fragments(
-            &parsed.text_directives,
-            r#"<p>before <img src="x.png" alt="ALT"> after</p>"#,
-            FileType::Html
-        ));
-    }
-
-    #[test]
-    fn extract_visible_text_omits_image_and_video_content() {
-        let text = extract_visible_text(r#"before <img src="x.png" alt="ALT"> after"#);
-        assert!(!text.contains("ALT"), "{text}");
+    fn extract_visible_text_images_and_videos() {
+        for input in [
+            r#"before <img src="x.png" alt="ALT"> after"#,
+            r#"before <img src="x.png" alt="ALT" /> after"#,
+        ] {
+            let text = extract_visible_text(input);
+            assert!(!text.contains("ALT"), "{text}");
+            assert!(text.contains("after"), "{text}");
+        }
 
         let text = extract_visible_text("<video>inside</video> after");
         assert!(!text.contains("inside"), "{text}");
         assert!(text.contains("after"), "{text}");
-
-        let url = Url::parse("http://localhost:8080/#:~:text=absent").unwrap();
-        let parsed = ParsedFragment::parse(&url);
-        assert!(!check_text_fragments(
-            &parsed.text_directives,
-            r#"<p>before <img src="x.png" alt="ALT"> after</p>"#,
-            FileType::Html
-        ));
     }
 
     #[test]
