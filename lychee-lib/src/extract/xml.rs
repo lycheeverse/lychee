@@ -1,9 +1,16 @@
 //! Extract links from XML documents. Currently supports sitemaps, RSS and Atom feeds.
+use std::borrow::Cow;
+
 use log::warn;
 use quick_xml::events::Event;
 use quick_xml::{Reader, events::BytesStart};
 
 use crate::types::uri::raw::{RawUri, SpanProvider};
+
+/// Decode an extracted XML URL while preserving the original on malformed entities.
+pub(crate) fn unescape_url(text: &str) -> Cow<'_, str> {
+    quick_xml::escape::unescape(text).unwrap_or(Cow::Borrowed(text))
+}
 
 /// Extract unparsed URL strings from common XML formats, like sitemap.xml, RSS feeds, or Atom feeds.
 pub(crate) fn extract_xml<S: SpanProvider>(input: &str, span_provider: &S) -> Vec<RawUri> {
