@@ -80,6 +80,9 @@ impl TextDirective {
 /// Technically, the spec also calls for computing the CSS `display` property, but we do not
 /// do that here.
 ///
+/// Only elements with an end tag belong in this list: a void element (such as
+/// `img`) would never be popped again and would hide all of the following text.
+///
 /// [search invisible]: https://wicg.github.io/scroll-to-text-fragment/#search-invisible
 fn is_hidden_tag(name: &str) -> bool {
     matches!(
@@ -89,7 +92,6 @@ fn is_hidden_tag(name: &str) -> bool {
             | "style"
             | "template"
             | "iframe"
-            | "img"
             | "meter"
             | "object"
             | "progress" // https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/progress
@@ -198,6 +200,22 @@ mod tests {
         assert!(!extract_visible_text("<STYLE> inside </style>").contains("inside"));
         assert!(extract_visible_text("<STYLE> inside </style> after").contains("after"));
         assert!(extract_visible_text("<style> inside </STYLE> after").contains("after"));
+    }
+
+    #[test]
+    fn extract_visible_text_images_and_videos() {
+        for input in [
+            r#"before <img src="x.png" alt="ALT"> after"#,
+            r#"before <img src="x.png" alt="ALT" /> after"#,
+        ] {
+            let text = extract_visible_text(input);
+            assert!(!text.contains("ALT"), "{text}");
+            assert!(text.contains("after"), "{text}");
+        }
+
+        let text = extract_visible_text("<video>inside</video> after");
+        assert!(!text.contains("inside"), "{text}");
+        assert!(text.contains("after"), "{text}");
     }
 
     #[test]
