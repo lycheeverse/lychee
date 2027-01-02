@@ -142,8 +142,8 @@ min_tls = "TLSv1_3"
 
 #############################  Exclusions  ##########################
 
-# Skip missing input files (default is to error if they don't exist).
-skip_missing = false
+# Follow symbolic links when walking input directories.
+follow_symlinks = false
 
 # Do not skip hidden directories and files
 hidden = true

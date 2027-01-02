@@ -179,6 +179,14 @@
         "null"
       ]
     },
+    "follow_symlinks": {
+      "description": "Follow symbolic links when walking input directories (default: false)",
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": null
+    },
     "format": {
       "description": "Output format of final status report\n\n[default: compact]",
       "anyOf": [
@@ -474,14 +482,6 @@
       "items": {
         "type": "string"
       }
-    },
-    "skip_missing": {
-      "description": "Skip missing input files (default is to error if they don't exist)",
-      "type": [
-        "boolean",
-        "null"
-      ],
-      "default": null
     },
     "suggest": {
       "description": "Suggest link replacements for broken links, using a web archive.\nThe web archive can be specified with `--archive`",

@@ -19,6 +19,7 @@ pub(crate) async fn dump_inputs(
     file_extensions: &FileExtensions,
     skip_hidden: bool,
     skip_ignored: bool,
+    follow_symlinks: bool,
 ) -> Result<ExitCode> {
     if let Some(out_file) = output {
         fs::File::create(out_file)?;
@@ -37,6 +38,7 @@ pub(crate) async fn dump_inputs(
             file_extensions.clone(),
             skip_hidden,
             skip_ignored,
+            follow_symlinks,
             &excluded_path_filter,
         );
         tokio::pin!(sources_stream);

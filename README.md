@@ -560,6 +560,9 @@ Options:
           - Lines starting with '#' are treated as comments and ignored.
           - Empty lines are also ignored.
 
+      --follow-symlinks[=<false|true>]
+          Follow symbolic links when walking input directories (default: false)
+
       --generate <GENERATE>
           Generate special output (e.g. the man page) instead of performing link checking
 
@@ -773,9 +776,6 @@ Options:
           Only test links with the given schemes (e.g. https).
           Omit to check links with any other scheme.
           At the moment, we support http, https, file, and mailto.
-
-      --skip-missing[=<false|true>]
-          Skip missing input files (default is to error if they don't exist)
 
       --suggest[=<false|true>]
           Suggest link replacements for broken links, using a web archive. The web archive can be specified with `--archive`

@@ -647,10 +647,10 @@ pub(crate) struct Config {
     #[schemars(with = "Option<String>")]
     pub(crate) github_token: Option<SecretString>,
 
-    /// Skip missing input files (default is to error if they don't exist)
+    /// Follow symbolic links when walking input directories (default: false)
     #[arg(long, optional_bool_flag())]
     #[serde(default)]
-    skip_missing: Option<bool>,
+    follow_symlinks: Option<bool>,
 
     /// Do not skip files that would otherwise be ignored by
     /// '.gitignore', '.ignore', or the global ignore file.
@@ -937,8 +937,8 @@ impl Config {
         self.require_https.unwrap_or(false)
     }
 
-    pub(crate) fn skip_missing(&self) -> bool {
-        self.skip_missing.unwrap_or(false)
+    pub(crate) fn follow_symlinks(&self) -> bool {
+        self.follow_symlinks.unwrap_or(false)
     }
 
     pub(crate) fn suggest(&self) -> bool {
@@ -1021,7 +1021,7 @@ impl Config {
                 preprocess,
                 require_https,
                 root_dir,
-                skip_missing,
+                follow_symlinks,
                 suggest,
                 threads,
                 extensions,

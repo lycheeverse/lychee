@@ -24,8 +24,8 @@ use std::sync::Arc;
 #[derive(Debug, Clone)]
 pub struct Collector {
     basic_auth_extractor: Option<BasicAuthExtractor>,
-    skip_missing_inputs: bool,
     skip_ignored: bool,
+    follow_symlinks: bool,
     skip_hidden: bool,
     include_verbatim: bool,
     include_wikilinks: bool,
@@ -56,12 +56,12 @@ impl Default for Collector {
     fn default() -> Self {
         Collector {
             basic_auth_extractor: None,
-            skip_missing_inputs: false,
             include_verbatim: false,
             include_wikilinks: false,
             use_html5ever: false,
             skip_hidden: true,
             skip_ignored: true,
+            follow_symlinks: false,
             root_dir: None,
             base: BaseInfo::none(),
             headers: HeaderMap::new(),
@@ -111,12 +111,12 @@ impl Collector {
         };
         Ok(Collector {
             basic_auth_extractor: None,
-            skip_missing_inputs: false,
             include_verbatim: false,
             include_wikilinks: false,
             use_html5ever: false,
             skip_hidden: true,
             skip_ignored: true,
+            follow_symlinks: false,
             preprocessor: None,
             headers: HeaderMap::new(),
             host_pool: Arc::new(HostPool::default()),
@@ -124,13 +124,6 @@ impl Collector {
             root_dir,
             base,
         })
-    }
-
-    /// Skip missing input files (default is to error if they don't exist)
-    #[must_use]
-    pub const fn skip_missing_inputs(mut self, yes: bool) -> Self {
-        self.skip_missing_inputs = yes;
-        self
     }
 
     /// Skip files that are hidden
@@ -144,6 +137,13 @@ impl Collector {
     #[must_use]
     pub const fn skip_ignored(mut self, yes: bool) -> Self {
         self.skip_ignored = yes;
+        self
+    }
+
+    /// Follow symbolic links when walking directory inputs
+    #[must_use]
+    pub const fn follow_symlinks(mut self, yes: bool) -> Self {
+        self.follow_symlinks = yes;
         self
     }
 
@@ -240,9 +240,9 @@ impl Collector {
         inputs: HashSet<Input>,
         extensions: FileExtensions,
     ) -> impl Stream<Item = Result<Request, RequestError>> {
-        let skip_missing_inputs = self.skip_missing_inputs;
         let skip_hidden = self.skip_hidden;
         let skip_ignored = self.skip_ignored;
+        let follow_symlinks = self.follow_symlinks;
         let global_base = self.base;
         let excluded_paths = self.excluded_paths;
 
@@ -267,9 +267,9 @@ impl Collector {
 
                 async move {
                     input.get_contents(
-                        skip_missing_inputs,
                         skip_hidden,
                         skip_ignored,
+                        follow_symlinks,
                         extensions,
                         resolver,
                         excluded_paths,
@@ -353,7 +353,7 @@ mod tests {
             .get_contents(
                 true,
                 true,
-                true,
+                false,
                 FileType::default_extensions(),
                 UrlContentResolver::default(),
                 PathExcludes::empty(),
@@ -374,7 +374,7 @@ mod tests {
             .get_contents(
                 true,
                 true,
-                true,
+                false,
                 FileType::default_extensions(),
                 UrlContentResolver::default(),
                 PathExcludes::empty(),
@@ -385,6 +385,75 @@ mod tests {
 
         assert_eq!(contents.len(), 1);
         assert_eq!(contents[0].as_ref().unwrap().file_type, FileType::Html);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_remote_input_network_errors_are_reported() -> LycheeResult<()> {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+        let addr = listener.local_addr()?;
+        drop(listener);
+        let url = Url::parse(&format!("http://{addr}/")).unwrap();
+        let input = Input::from_input_source(InputSource::RemoteUrl(Box::new(url)));
+
+        let responses: Vec<_> = Collector::default()
+            .collect_links(HashSet::from([input]))
+            .collect::<Vec<_>>()
+            .await;
+
+        assert_eq!(
+            responses.len(),
+            1,
+            "unreachable input URL must yield one error item"
+        );
+        let Err(err) = responses.into_iter().next().unwrap() else {
+            panic!("expected Err for unreachable input URL, got Ok request");
+        };
+        assert!(
+            matches!(err.error(), crate::ErrorKind::NetworkRequest(_)),
+            "expected NetworkRequest error, got {err}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_remote_input_http_error_status_with_empty_body_is_reported() -> LycheeResult<()> {
+        let mock_server = mock_server!(StatusCode::NOT_FOUND);
+        let url = Url::parse(&mock_server.uri()).unwrap();
+        let input = Input::from_input_source(InputSource::RemoteUrl(Box::new(url)));
+
+        let responses: Vec<_> = Collector::default()
+            .collect_links(HashSet::from([input]))
+            .collect::<Vec<_>>()
+            .await;
+
+        assert_eq!(
+            responses.len(),
+            1,
+            "404 input URL must yield one error item"
+        );
+        let Err(err) = responses.into_iter().next().unwrap() else {
+            panic!("expected Err for 404 input URL, got Ok request");
+        };
+        assert!(
+            matches!(
+                err.error(),
+                crate::ErrorKind::ReadInputUrlStatusCode(code)
+                    if *code == StatusCode::NOT_FOUND
+            ),
+            "expected 404 ReadInputUrlStatusCode error, got {err}"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_remote_input_no_content_status_is_accepted() -> LycheeResult<()> {
+        let mock_server = mock_server!(StatusCode::NO_CONTENT);
+        let url = Url::parse(&mock_server.uri()).unwrap();
+        let input = Input::from_input_source(InputSource::RemoteUrl(Box::new(url)));
+
+        let links = collect(HashSet::from([input]), None, BaseInfo::none()).await?;
+        assert!(links.is_empty());
         Ok(())
     }
 
