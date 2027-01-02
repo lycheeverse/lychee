@@ -55,6 +55,7 @@ impl InputResolver {
         file_extensions: FileExtensions,
         skip_hidden: bool,
         skip_ignored: bool,
+        follow_symlinks: bool,
         excluded_paths: &'a PathExcludes,
     ) -> Pin<Box<dyn Stream<Item = Result<ResolvedInputSource>> + Send + 'a>> {
         Self::resolve_input(
@@ -62,6 +63,7 @@ impl InputResolver {
             file_extensions,
             skip_hidden,
             skip_ignored,
+            follow_symlinks,
             excluded_paths,
         )
     }
@@ -76,6 +78,7 @@ impl InputResolver {
         file_extensions: FileExtensions,
         skip_hidden: bool,
         skip_ignored: bool,
+        follow_symlinks: bool,
     ) -> Result<Walk> {
         Ok(WalkBuilder::new(path)
             // Skip over files which are ignored by git or `.ignore` if necessary
@@ -86,6 +89,7 @@ impl InputResolver {
             .parents(skip_ignored)
             // Ignore hidden files if necessary
             .hidden(skip_hidden)
+            .follow_links(follow_symlinks)
             // Configure the file types filter to only include files with matching extensions
             .types(file_extensions.build(skip_hidden)?)
             .build())
@@ -101,6 +105,7 @@ impl InputResolver {
         file_extensions: FileExtensions,
         skip_hidden: bool,
         skip_ignored: bool,
+        follow_symlinks: bool,
         excluded_paths: &'a PathExcludes,
     ) -> Pin<Box<dyn Stream<Item = Result<ResolvedInputSource>> + Send + 'a>> {
         match &input.source {
@@ -152,7 +157,13 @@ impl InputResolver {
             }
             InputSource::FsPath(path) => {
                 if path.is_dir() {
-                    let walk = match Self::walk(path, file_extensions, skip_hidden, skip_ignored) {
+                    let walk = match Self::walk(
+                        path,
+                        file_extensions,
+                        skip_hidden,
+                        skip_ignored,
+                        follow_symlinks,
+                    ) {
                         Ok(x) => x,
                         Err(e) => {
                             return Box::pin(once(async move { Err(e) }));

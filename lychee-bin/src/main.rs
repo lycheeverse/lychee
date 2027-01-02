@@ -363,6 +363,7 @@ async fn run(opts: &LycheeOptions) -> Result<i32> {
             !opts.config.hidden(),
             // be aware that "no ignore" means do *not* ignore files
             !opts.config.no_ignore(),
+            opts.config.follow_symlinks(),
         )
         .await?;
 
@@ -384,10 +385,10 @@ async fn run(opts: &LycheeOptions) -> Result<i32> {
     let client = client::create(&opts.config, cookie_jar.as_deref())?;
 
     let mut collector = Collector::new(opts.config.root_dir.clone(), base.unwrap_or_default())?
-        .skip_missing_inputs(opts.config.skip_missing())
         .skip_hidden(!opts.config.hidden())
         // be aware that "no ignore" means do *not* ignore files
         .skip_ignored(!opts.config.no_ignore())
+        .follow_symlinks(opts.config.follow_symlinks())
         .include_verbatim(opts.config.include_verbatim())
         .headers(HeaderMap::from_header_pairs(&opts.config.headers())?)
         .excluded_paths(PathExcludes::new(opts.config.exclude_path.clone())?)

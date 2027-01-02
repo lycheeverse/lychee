@@ -92,9 +92,9 @@ impl Input {
     )]
     pub fn get_contents(
         self,
-        skip_missing: bool,
         skip_hidden: bool,
         skip_ignored: bool,
+        follow_symlinks: bool,
         file_extensions: FileExtensions,
         resolver: UrlContentResolver,
         excluded_paths: PathExcludes,
@@ -115,11 +115,10 @@ impl Input {
             // are done in InputSource::new.
             match self.source {
                 InputSource::RemoteUrl(url) => {
-                    match resolver.url_contents(*url).await {
-                        Err(_) if skip_missing => (),
-                        Err(e) => Err(user_input_error(e))?,
-                        Ok(content) => yield content,
-                    }
+                    yield resolver
+                        .url_contents(*url)
+                        .await
+                        .map_err(user_input_error)?;
                     return;
                 }
                 InputSource::FsPath(ref path) => {
@@ -157,6 +156,7 @@ impl Input {
                 file_extensions,
                 skip_hidden,
                 skip_ignored,
+                follow_symlinks,
                 &excluded_paths,
             );
 
@@ -181,7 +181,6 @@ impl Input {
                         };
 
                         match content_result {
-                            Err(_) if skip_missing => (),
                             Err(e) if matches!(&e, ErrorKind::ReadFileInput(io_err, _) if io_err.kind() == std::io::ErrorKind::InvalidData) =>
                             {
                                 // If the file contains invalid UTF-8 (e.g. binary), we skip it
@@ -226,6 +225,7 @@ impl Input {
         file_extensions: FileExtensions,
         skip_hidden: bool,
         skip_ignored: bool,
+        follow_symlinks: bool,
         excluded_paths: &PathExcludes,
     ) -> impl Stream<Item = LycheeResult<String>> {
         InputResolver::resolve(
@@ -233,6 +233,7 @@ impl Input {
             file_extensions,
             skip_hidden,
             skip_ignored,
+            follow_symlinks,
             excluded_paths,
         )
         .map(|res| {
@@ -366,6 +367,157 @@ mod tests {
         let input = Input::from_value(test_file);
         assert!(input.is_err());
         assert!(matches!(input, Err(ErrorKind::InvalidInput(_))));
+    }
+
+    #[cfg(unix)]
+    struct SymlinkFixture {
+        _dir: tempfile::TempDir,
+        input: Input,
+        contents: std::collections::HashSet<String>,
+        all_contents: std::collections::HashSet<String>,
+        paths: std::collections::HashSet<PathBuf>,
+        all_paths: std::collections::HashSet<PathBuf>,
+    }
+
+    #[cfg(unix)]
+    fn setup_symlink_fixture() -> SymlinkFixture {
+        let outer = tempfile::tempdir().unwrap();
+        let target_dir = outer.path().join("targets");
+        std::fs::create_dir(&target_dir).unwrap();
+        let inner_target = target_dir.join("inner.md");
+        let file_target = outer.path().join("file_target.md");
+        std::fs::write(&inner_target, "content of symlinked dir file").unwrap();
+        std::fs::write(&file_target, "content of symlinked file").unwrap();
+
+        let input_dir = outer.path().join("input");
+        std::fs::create_dir(&input_dir).unwrap();
+        let normal_file = input_dir.join("normal.md");
+        std::fs::write(&normal_file, "content of normal file").unwrap();
+        std::os::unix::fs::symlink(&target_dir, input_dir.join("linked_dir")).unwrap();
+        std::os::unix::fs::symlink(&file_target, input_dir.join("linked_file.md")).unwrap();
+
+        let normal_content = std::fs::read_to_string(&normal_file).unwrap();
+        SymlinkFixture {
+            input: Input::from_value(&input_dir.to_string_lossy()).unwrap(),
+            contents: std::collections::HashSet::from([normal_content.clone()]),
+            all_contents: std::collections::HashSet::from([
+                normal_content,
+                "content of symlinked dir file".to_string(),
+                "content of symlinked file".to_string(),
+            ]),
+            paths: std::collections::HashSet::from([normal_file.canonicalize().unwrap()]),
+            all_paths: std::collections::HashSet::from([
+                normal_file.canonicalize().unwrap(),
+                inner_target.canonicalize().unwrap(),
+                file_target.canonicalize().unwrap(),
+            ]),
+            _dir: outer,
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_get_contents_follow_symlinks_controls_symlink_files() {
+        let fixture = setup_symlink_fixture();
+        for (follow_symlinks, expected) in [(false, fixture.contents), (true, fixture.all_contents)]
+        {
+            let contents: Vec<String> = fixture
+                .input
+                .clone()
+                .get_contents(
+                    false,
+                    false,
+                    follow_symlinks,
+                    FileType::default_extensions(),
+                    UrlContentResolver::default(),
+                    PathExcludes::empty(),
+                    None,
+                )
+                .map(|res| res.map(|c| c.content))
+                .collect::<Vec<_>>()
+                .await
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(
+                contents
+                    .into_iter()
+                    .collect::<std::collections::HashSet<_>>(),
+                expected,
+                "get_contents mismatch for follow_symlinks={follow_symlinks}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_get_sources_follow_symlinks_controls_symlink_paths() {
+        let fixture = setup_symlink_fixture();
+        for (follow_symlinks, expected) in [(false, fixture.paths), (true, fixture.all_paths)] {
+            let sources: Vec<PathBuf> = fixture
+                .input
+                .clone()
+                .get_sources(
+                    FileType::default_extensions(),
+                    false,
+                    false,
+                    follow_symlinks,
+                    &PathExcludes::empty(),
+                )
+                .map(|s| std::fs::canonicalize(s.unwrap()).unwrap())
+                .collect::<Vec<_>>()
+                .await;
+            assert_eq!(
+                sources
+                    .into_iter()
+                    .collect::<std::collections::HashSet<_>>(),
+                expected,
+                "get_sources mismatch for follow_symlinks={follow_symlinks}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_glob_file_read_errors_are_reported() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let bad_path = dir.path().join("unreadable.md");
+        tokio::fs::write(&bad_path, "https://github.com/lycheeverse/lychee")
+            .await
+            .unwrap();
+        std::fs::set_permissions(&bad_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+        let glob_pattern = dir.path().join("*.md").to_string_lossy().to_string();
+        let input = Input::from_value(&glob_pattern).unwrap();
+        let contents: Vec<_> = input
+            .get_contents(
+                false,
+                false,
+                false,
+                FileType::default_extensions(),
+                UrlContentResolver::default(),
+                PathExcludes::empty(),
+                None,
+            )
+            .collect::<Vec<_>>()
+            .await;
+
+        std::fs::set_permissions(&bad_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(
+            contents.len(),
+            1,
+            "unreadable file must yield one error item"
+        );
+        let Err(err) = contents.into_iter().next().unwrap() else {
+            panic!("expected read error for unreadable glob input file, got Ok content");
+        };
+        assert!(
+            matches!(err.error(), ErrorKind::ReadFileInput(e, _)
+                if e.kind() == std::io::ErrorKind::PermissionDenied),
+            "expected ReadFileInput permission error"
+        );
     }
 
     #[test]

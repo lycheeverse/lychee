@@ -692,13 +692,75 @@ mod cli {
     }
 
     #[test]
-    fn test_fails_if_input_file_missing_even_with_skip_missing() {
+    fn test_fails_if_input_file_missing() {
         let filename = format!("non-existing-file-{}", uuid::Uuid::new_v4());
+        cargo_bin_cmd!().arg(&filename).assert().failure();
+    }
+
+    #[cfg(unix)]
+    fn setup_symlink_input() -> tempfile::TempDir {
+        let dir = tempdir().unwrap();
+        let targets = dir.path().join("targets");
+        std::fs::create_dir(&targets).unwrap();
+        std::fs::write(
+            targets.join("inner.md"),
+            "[link](https://github.com/lycheeverse/symlink-dir-link)\n",
+        )
+        .unwrap();
+        let other_target = dir.path().join("other.md");
+        std::fs::write(
+            &other_target,
+            "[link](https://github.com/lycheeverse/symlink-file-link)\n",
+        )
+        .unwrap();
+
+        let input_dir = dir.path().join("input");
+        std::fs::create_dir(&input_dir).unwrap();
+        std::os::unix::fs::symlink(&targets, input_dir.join("linked_dir")).unwrap();
+        std::os::unix::fs::symlink(&other_target, input_dir.join("linked_file.md")).unwrap();
+        dir
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_skips_symlinks_by_default_on_directory_walk() {
+        let dir = setup_symlink_input();
         cargo_bin_cmd!()
-            .arg(&filename)
-            .arg("--skip-missing")
+            .arg("--dump")
+            .arg(dir.path().join("input"))
             .assert()
-            .failure();
+            .success()
+            .stdout("");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_follow_symlinks_checks_symlinked_files_and_directories() {
+        let dir = setup_symlink_input();
+        cargo_bin_cmd!()
+            .arg("--follow-symlinks")
+            .arg("--dump")
+            .arg(dir.path().join("input"))
+            .assert()
+            .success()
+            .stdout(contains("https://github.com/lycheeverse/symlink-dir-link").count(1))
+            .stdout(contains("https://github.com/lycheeverse/symlink-file-link").count(1));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn test_follow_symlinks_from_config_file() {
+        let dir = setup_symlink_input();
+        let config_path = dir.path().join("config.toml");
+        std::fs::write(&config_path, "follow_symlinks = true\n").unwrap();
+        cargo_bin_cmd!()
+            .arg("--config")
+            .arg(config_path)
+            .arg("--dump")
+            .arg(dir.path().join("input"))
+            .assert()
+            .success()
+            .stdout(contains("https://github.com/lycheeverse/symlink-file-link").count(1));
     }
 
     #[test]

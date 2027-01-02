@@ -89,8 +89,8 @@ basic_auth = ["http://example.com user:pwd"]
 
 #############################  Exclusions  ##########################
 
-# Skip missing input files (default is to error if they don't exist).
-skip_missing = false
+# Follow symbolic links when walking input directories.
+follow_symlinks = false
 
 # Check links inside `<code>` and `<pre>` blocks as well as Markdown code
 # blocks.
